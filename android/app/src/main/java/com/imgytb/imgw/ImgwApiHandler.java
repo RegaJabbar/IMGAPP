@@ -471,7 +471,7 @@ public final class ImgwApiHandler {
         ResolvedTarget target = new ResolvedTarget();
         target.resolvedUrl = finalUrl;
         target.extraHeaders = new HashMap<>(extraHeaders);
-        target.filename = resolveAuthoritativeFilename(finalUrl, contentDisp, extractFilenameFromUrl(candidateUrl));
+        target.filename = resolveAuthoritativeFilename(finalUrl, contentDisp, extractFilenameFromUrl(candidateUrl, ""));
         target.fromContentDisposition = !contentDisp.isEmpty() && !target.filename.equals("download-file");
         target.contentType = !contentType.isEmpty() ? contentType : "application/octet-stream";
         target.sizeBytes = totalSize;
