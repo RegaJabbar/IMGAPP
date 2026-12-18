@@ -126,7 +126,6 @@ export default function App() {
         folder: suggestedFolder,
         mimeType: payload.mimeType,
         totalBytes: payload.sizeBytes ?? null,
-        threads: preferences.defaultThreads,
       });
       showToast(t.browser.downloadLinkDetected);
       if (preferences.autoOpenDownloads) {
@@ -136,7 +135,6 @@ export default function App() {
     [
       preferences.askBeforeDownload,
       preferences.autoOpenDownloads,
-      preferences.defaultThreads,
       startDownload,
       showToast,
       t.browser.downloadLinkDetected,
@@ -165,7 +163,6 @@ export default function App() {
       folder: string;
       totalBytes: number | null;
       mimeType?: string;
-      threads: number;
       acceptRanges?: boolean;
       fileHandle?: FileSystemFileHandleLike | null;
       directoryHandle?: FileSystemDirectoryHandleLike | null;
@@ -176,7 +173,6 @@ export default function App() {
         folder: params.folder,
         totalBytes: params.totalBytes,
         mimeType: params.mimeType,
-        threads: params.threads,
         acceptRanges: params.acceptRanges,
         fileHandle: params.fileHandle,
         directoryHandle: params.directoryHandle,
@@ -201,7 +197,6 @@ export default function App() {
         url: string;
         filename?: string;
         folder: string;
-        threads?: number;
       }>
     ) => {
       startBatchDownloads(items);
@@ -312,7 +307,6 @@ export default function App() {
       <DownloadPromptModal
         request={pendingRequest}
         askBeforeDownload={preferences.askBeforeDownload}
-        defaultThreads={preferences.defaultThreads}
         folders={allFolders}
         linkedDirectory={linkedDirectory}
         t={t}

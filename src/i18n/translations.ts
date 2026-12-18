@@ -192,7 +192,7 @@ export const translations: Record<LanguageCode, Translations> = {
     },
     downloads: {
       title: 'Downloads',
-      subtitle: 'Multi-thread resumable manager',
+      subtitle: 'Simple file downloader saved to your Download folder',
       addDownload: 'New Download',
       scanPage: 'Scan Page',
       clearCompleted: 'Clear Completed',
@@ -269,8 +269,8 @@ export const translations: Record<LanguageCode, Translations> = {
         documents: 'Documents',
       },
       modal: {
-        titleNew: 'Advanced Download',
-        titleConfirm: 'Confirm Download & Folder',
+        titleNew: 'New Download',
+        titleConfirm: 'Confirm Download',
         modeSingle: 'Single File',
         modeBatch: 'Batch URLs',
         modeGrab: 'Grabber',
@@ -295,7 +295,7 @@ export const translations: Record<LanguageCode, Translations> = {
         selectSaveLocation: 'Pick Device Save Location',
         saveLocationChosen: 'Device file selected',
         pickerBlockedHint:
-          'Using IMGW folder storage (tap Save or Share after download to export to any phone folder).',
+          'Completed files save directly to your Android Download folder.',
         autoStartNote: 'Supports pause/resume and permanent deletion from app storage.',
         askNextTimeLabel: 'Ask for folder and filename before starting downloads',
         startDownload: 'Start Download',
@@ -320,7 +320,7 @@ export const translations: Record<LanguageCode, Translations> = {
       downloadsSection: 'Download Engine',
       askBeforeDownloadLabel: 'Confirm file & folder before download',
       askBeforeDownloadDesc:
-        'Prompt to choose destination folder, filename, and thread count before starting',
+        'Prompt to choose destination folder and filename before starting',
       autoOpenDownloadsLabel: 'Open Downloads tab on start',
       autoOpenDownloadsDesc:
         'Automatically switch to Downloads when a new transfer begins',
@@ -337,7 +337,7 @@ export const translations: Record<LanguageCode, Translations> = {
       installAppDesc: 'Add IMGW to your Android home screen as a standalone app',
       installAppBtn: 'Install App',
       iosInstallHint: 'On iOS Safari: tap Share, then Add to Home Screen.',
-      aboutDesc: 'In-app browser & multi-thread file downloader for iMobile Gaming.',
+      aboutDesc: 'In-app browser & simple file downloader for iMobile Gaming.',
     },
   },
   ku: {
@@ -366,7 +366,7 @@ export const translations: Record<LanguageCode, Translations> = {
     },
     downloads: {
       title: 'داگرتنەکان',
-      subtitle: 'بەڕێوەبەری داگرتنی فرە-بەش و پێشکەوتوو',
+      subtitle: 'داگرتنکاری سادە — فایلەکان لە فۆڵدەری Download پاشەکەوت دەکرێن',
       addDownload: 'داگرتنی نوێ',
       scanPage: 'پشکنینی پەڕە',
       clearCompleted: 'سڕینەوەی تەواوبووەکان',
@@ -443,8 +443,8 @@ export const translations: Record<LanguageCode, Translations> = {
         documents: 'بەڵگەنامەکان',
       },
       modal: {
-        titleNew: 'داگرتنی پێشکەوتوو',
-        titleConfirm: 'دڵنیاکردنەوەی داگرتن و فۆڵدەر',
+        titleNew: 'داگرتنی نوێ',
+        titleConfirm: 'دڵنیاکردنەوەی داگرتن',
         modeSingle: 'یەک فایل',
         modeBatch: 'چەند بەستەر',
         modeGrab: 'پشکنەر',
@@ -469,7 +469,7 @@ export const translations: Record<LanguageCode, Translations> = {
         selectSaveLocation: 'شوێنی پاشەکەوتکردن لە ئامێر',
         saveLocationChosen: 'شوێنی فایل دیاریکرا',
         pickerBlockedHint:
-          'لە فۆڵدەری IMGW پاشەکەوت دەکرێت (دواتر پاشەکەوت یان هاوبەشکردن بەکاربهێنە بۆ ناو مۆبایل).',
+          'فایلە تەواوبووەکان ڕاستەوخۆ لە فۆڵدەری Download ی ئەندرۆید پاشەکەوت دەکرێن.',
         autoStartNote: 'پشتگیری وەستاندن/بەردەوامبوون و سڕینەوەی هەمیشەیی دەکات.',
         askNextTimeLabel: 'پێش دەستپێکردن فۆڵدەر و ناو بپرسە',
         startDownload: 'دەستپێکردنی داگرتن',
@@ -494,7 +494,7 @@ export const translations: Record<LanguageCode, Translations> = {
       downloadsSection: 'بزوێنەری داگرتن',
       askBeforeDownloadLabel: 'دڵنیاکردنەوەی فایل و فۆڵدەر پێش داگرتن',
       askBeforeDownloadDesc:
-        'پرسیارکردن بۆ هەڵبژاردنی فۆڵدەر، ناوی فایل و خێرایی پێش دەستپێکردن',
+        'پرسیارکردن بۆ هەڵبژاردنی فۆڵدەر و ناوی فایل پێش دەستپێکردن',
       autoOpenDownloadsLabel: 'کردنەوەی بەشی داگرتنەکان لە دەستپێکدا',
       autoOpenDownloadsDesc:
         'گواستنەوەی خۆکار بۆ بەشی داگرتنەکان کاتێک داگرتنێک دەستپێدەکات',
@@ -511,7 +511,7 @@ export const translations: Record<LanguageCode, Translations> = {
       installAppDesc: 'زیادکردنی IMGW بۆ سەر شاشەی ئەندرۆید وەک ئەپێکی سەربەخۆ',
       installAppBtn: 'دامەزراندنی ئەپ',
       iosInstallHint: 'لە iOS Safari: کرتە لە Share بکە پاشان Add to Home Screen.',
-      aboutDesc: 'وێبگەڕی ناو ئەپ و داگرتنکاری فرە-بەش بۆ iMobile Gaming.',
+      aboutDesc: 'وێبگەڕی ناو ئەپ و داگرتنکاری سادە بۆ iMobile Gaming.',
     },
   },
 };

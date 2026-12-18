@@ -26,14 +26,6 @@ export interface FolderItem {
   createdAt: number;
 }
 
-export interface DownloadSegment {
-  index: number;
-  start: number;
-  end: number;
-  downloaded: number;
-  status: 'pending' | 'downloading' | 'paused' | 'completed' | 'failed';
-}
-
 export interface DownloadItem {
   id: string;
   url: string;
@@ -47,9 +39,7 @@ export interface DownloadItem {
   speedBytesPerSec: number;
   etaSeconds: number | null;
   progress: number;
-  threads: number;
   resumable: boolean;
-  segments?: DownloadSegment[];
   sha256?: string;
   retryCount: number;
   createdAt: number;
@@ -83,8 +73,6 @@ export interface AppPreferences {
   language: LanguageCode;
   askBeforeDownload: boolean;
   autoOpenDownloads: boolean;
-  defaultThreads: 1 | 2 | 4 | 8;
-  maxConcurrentDownloads: 1 | 2 | 3;
   autoRetryFailed: boolean;
 }
 
@@ -102,7 +90,5 @@ export const DEFAULT_PREFERENCES: AppPreferences = {
   language: 'en',
   askBeforeDownload: true,
   autoOpenDownloads: false,
-  defaultThreads: 4,
-  maxConcurrentDownloads: 2,
   autoRetryFailed: true,
 };

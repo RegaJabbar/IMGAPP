@@ -1,45 +1,10 @@
 import type {
   DownloadFilterStatus,
   DownloadItem,
-  DownloadSegment,
   DownloadSortBy,
   FolderItem,
 } from '../types/app';
 import {validateExternalUrl} from './urlRules';
-
-export function computeByteRanges(
-  totalBytes: number,
-  requestedThreads: number
-): DownloadSegment[] {
-  if (!Number.isFinite(totalBytes) || totalBytes <= 0) {
-    return [];
-  }
-  const minSegmentBytes = 256 * 1024; // 256 KB minimum per segment
-  const maxUsefulThreads = Math.max(1, Math.floor(totalBytes / minSegmentBytes));
-  const threads = Math.max(
-    1,
-    Math.min(Math.round(requestedThreads) || 1, 8, maxUsefulThreads)
-  );
-
-  const segmentSize = Math.floor(totalBytes / threads);
-  const segments: DownloadSegment[] = [];
-  let cursor = 0;
-
-  for (let i = 0; i < threads; i++) {
-    const start = cursor;
-    const end = i === threads - 1 ? totalBytes - 1 : start + segmentSize - 1;
-    segments.push({
-      index: i,
-      start,
-      end,
-      downloaded: 0,
-      status: 'pending',
-    });
-    cursor = end + 1;
-  }
-
-  return segments;
-}
 
 export function calculateEtaSeconds(
   downloadedBytes: number,

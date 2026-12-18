@@ -38,20 +38,6 @@ export function loadPreferences(): AppPreferences {
     const raw = localStorage.getItem(PREFS_KEY);
     if (!raw) return DEFAULT_PREFERENCES;
     const parsed = JSON.parse(raw) as Partial<AppPreferences>;
-    const threads =
-      parsed.defaultThreads === 1 ||
-      parsed.defaultThreads === 2 ||
-      parsed.defaultThreads === 4 ||
-      parsed.defaultThreads === 8
-        ? parsed.defaultThreads
-        : DEFAULT_PREFERENCES.defaultThreads;
-    const maxConcurrent =
-      parsed.maxConcurrentDownloads === 1 ||
-      parsed.maxConcurrentDownloads === 2 ||
-      parsed.maxConcurrentDownloads === 3
-        ? parsed.maxConcurrentDownloads
-        : DEFAULT_PREFERENCES.maxConcurrentDownloads;
-
     return {
       theme: parsed.theme === 'dark' ? 'dark' : 'light',
       language: parsed.language === 'ku' ? 'ku' : 'en',
@@ -63,8 +49,6 @@ export function loadPreferences(): AppPreferences {
         typeof parsed.autoOpenDownloads === 'boolean'
           ? parsed.autoOpenDownloads
           : DEFAULT_PREFERENCES.autoOpenDownloads,
-      defaultThreads: threads,
-      maxConcurrentDownloads: maxConcurrent,
       autoRetryFailed:
         typeof parsed.autoRetryFailed === 'boolean'
           ? parsed.autoRetryFailed
@@ -122,11 +106,25 @@ export function loadDownloadsMetadata(): DownloadItem[] {
     if (!Array.isArray(parsed)) return [];
     return parsed.map((item) => {
       const normalizedItem: DownloadItem = {
-        ...item,
+        id: item.id,
+        url: item.url,
+        filename: item.filename,
+        folder: item.folder,
+        deviceFolderName: item.deviceFolderName,
+        mimeType: item.mimeType,
+        status: item.status,
+        downloadedBytes: item.downloadedBytes || 0,
+        totalBytes: item.totalBytes ?? null,
+        speedBytesPerSec: item.speedBytesPerSec || 0,
         etaSeconds: null,
-        threads: item.threads || 1,
+        progress: item.progress || 0,
         resumable: Boolean(item.resumable),
+        sha256: item.sha256,
         retryCount: item.retryCount || 0,
+        createdAt: item.createdAt,
+        completedAt: item.completedAt ?? null,
+        errorMessage: item.errorMessage,
+        hasLocalBlob: Boolean(item.hasLocalBlob),
       };
       if (
         normalizedItem.status === 'downloading' ||
@@ -137,9 +135,6 @@ export function loadDownloadsMetadata(): DownloadItem[] {
           status: 'paused',
           speedBytesPerSec: 0,
           etaSeconds: null,
-          segments: normalizedItem.segments?.map((seg) =>
-            seg.status === 'downloading' ? {...seg, status: 'paused'} : seg
-          ),
         };
       }
       return normalizedItem;

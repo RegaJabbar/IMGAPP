@@ -3,30 +3,12 @@ import assert from 'node:assert/strict';
 import type {DownloadItem, FolderItem} from '../types/app';
 import {
   calculateEtaSeconds,
-  computeByteRanges,
   createCustomFolder,
   filterAndSortDownloads,
   formatEta,
   parseBatchUrls,
   suggestFolderForFilename,
 } from './downloadLogic';
-
-test('computeByteRanges splits large files evenly across threads', () => {
-  const segs = computeByteRanges(10 * 1024 * 1024, 4);
-  assert.equal(segs.length, 4);
-  assert.equal(segs[0].start, 0);
-  assert.equal(segs[3].end, 10 * 1024 * 1024 - 1);
-  for (let i = 1; i < segs.length; i++) {
-    assert.equal(segs[i].start, segs[i - 1].end + 1);
-  }
-});
-
-test('computeByteRanges falls back to 1 thread for small files', () => {
-  const segs = computeByteRanges(100 * 1024, 8);
-  assert.equal(segs.length, 1);
-  assert.equal(segs[0].start, 0);
-  assert.equal(segs[0].end, 100 * 1024 - 1);
-});
 
 test('calculateEtaSeconds and formatEta compute readable ETA', () => {
   assert.equal(calculateEtaSeconds(500, 1500, 500), 2);
@@ -85,7 +67,6 @@ test('filterAndSortDownloads filters by folder, status, search and sorts accurat
       speedBytesPerSec: 0,
       etaSeconds: null,
       progress: 100,
-      threads: 4,
       resumable: true,
       retryCount: 0,
       createdAt: 100,
@@ -104,7 +85,6 @@ test('filterAndSortDownloads filters by folder, status, search and sorts accurat
       speedBytesPerSec: 0,
       etaSeconds: null,
       progress: 20,
-      threads: 2,
       resumable: true,
       retryCount: 0,
       createdAt: 300,

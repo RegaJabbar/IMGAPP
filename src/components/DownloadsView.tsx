@@ -29,7 +29,6 @@ import {
   Smartphone,
   Square,
   Trash2,
-  Zap,
 } from 'lucide-react';
 import {useMemo, useState} from 'react';
 import type {BuiltInFolderId, Translations} from '../i18n/translations';
@@ -44,11 +43,7 @@ import {
   formatEta,
 } from '../utils/downloadLogic';
 import type {AppStorageStats} from '../utils/downloadStore';
-import {
-  calculateProgressPercent,
-  formatBytes,
-  formatSpeed,
-} from '../utils/urlRules';
+import {formatBytes, formatSpeed} from '../utils/urlRules';
 
 interface DownloadsViewProps {
   downloads: DownloadItem[];
@@ -360,7 +355,7 @@ export function DownloadsView({
       <div className="mt-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-3">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
-            <Zap className="h-4 w-4" />
+            <Download className="h-4 w-4" />
           </div>
           <div className="min-w-0">
             <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
@@ -737,14 +732,6 @@ export function DownloadsView({
                                 : t.downloads.unknownSize
                             }`}
                       </span>
-                      {item.threads > 1 && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono-tabular text-sky-600 dark:text-sky-400">
-                            {item.threads} {t.downloads.threadsUnit}
-                          </span>
-                        </>
-                      )}
                       {item.status === 'downloading' &&
                         item.speedBytesPerSec > 0 && (
                           <>
@@ -776,6 +763,14 @@ export function DownloadsView({
                           · {t.downloads.resumableBadge}
                         </span>
                       )}
+                      {item.deviceFolderName && item.status === 'completed' && (
+                        <span
+                          dir="ltr"
+                          className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                        >
+                          · {item.deviceFolderName}
+                        </span>
+                      )}
                       {item.errorMessage && (
                         <span className="truncate text-rose-500 dark:text-rose-400">
                           — {item.errorMessage}
@@ -785,7 +780,7 @@ export function DownloadsView({
                   </div>
                 </div>
 
-                {/* Progress Bar + Multi-Segment Visualizer */}
+                {/* Single-Stream Progress Bar */}
                 {showProgress && (
                   <div className="mt-3.5">
                     <div className="mb-1 flex items-center justify-between text-xs">
@@ -797,105 +792,29 @@ export function DownloadsView({
                       </span>
                     </div>
 
-                    {item.segments && item.segments.length > 1 ? (
+                    <div
+                      role="progressbar"
+                      aria-label={`${item.filename} progress`}
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={item.progress}
+                      className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
+                    >
                       <div
-                        role="progressbar"
-                        aria-label={`${item.filename} progress`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={item.progress}
-                        className="grid h-2 w-full gap-0.5 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
-                        style={{
-                          gridTemplateColumns: `repeat(${item.segments.length}, minmax(0, 1fr))`,
-                        }}
-                      >
-                        {item.segments.map((seg) => {
-                          const segTotal =
-                            seg.end >= seg.start ? seg.end - seg.start + 1 : 0;
-                          const segPct = segTotal
-                            ? calculateProgressPercent(seg.downloaded, segTotal)
-                            : 0;
-                          return (
-                            <div
-                              key={seg.index}
-                              className="h-full overflow-hidden bg-slate-200/70 dark:bg-slate-800"
-                            >
-                              <div
-                                className={`h-full transition-[width] duration-200 ${
-                                  item.status === 'paused'
-                                    ? 'bg-amber-500'
-                                    : 'bg-sky-600 dark:bg-sky-500'
-                                }`}
-                                style={{width: `${segPct}%`}}
-                              />
-                            </div>
-                          );
-                        })}
-                      </div>
-                    ) : (
-                      <div
-                        role="progressbar"
-                        aria-label={`${item.filename} progress`}
-                        aria-valuemin={0}
-                        aria-valuemax={100}
-                        aria-valuenow={item.progress}
-                        className="h-2 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800"
-                      >
-                        <div
-                          className={`h-full rounded-full transition-[width] duration-200 ${
-                            item.status === 'paused'
-                              ? 'bg-amber-500'
-                              : 'bg-sky-600 dark:bg-sky-500'
-                          }`}
-                          style={{width: `${item.progress}%`}}
-                        />
-                      </div>
-                    )}
+                        className={`h-full rounded-full transition-[width] duration-200 ${
+                          item.status === 'paused'
+                            ? 'bg-amber-500'
+                            : 'bg-sky-600 dark:bg-sky-500'
+                        }`}
+                        style={{width: `${item.progress}%`}}
+                      />
+                    </div>
                   </div>
                 )}
 
-                {/* Expandable Pro Details Drawer */}
+                {/* Expandable Details Drawer */}
                 {isExpanded && (
                   <div className="mt-3.5 space-y-3 rounded-xl border border-slate-100 bg-slate-50/80 p-3 text-xs dark:border-slate-800 dark:bg-slate-800/50">
-                    {/* Parallel Segment Bars */}
-                    {item.segments && item.segments.length > 0 && (
-                      <div>
-                        <p className="mb-1.5 font-semibold text-slate-700 dark:text-slate-200">
-                          {t.downloads.segmentsTitle} ({item.segments.length})
-                        </p>
-                        <div className="grid grid-cols-2 gap-2">
-                          {item.segments.map((seg) => {
-                            const segTotal =
-                              seg.end >= seg.start
-                                ? seg.end - seg.start + 1
-                                : item.totalBytes;
-                            const pct = segTotal
-                              ? calculateProgressPercent(seg.downloaded, segTotal)
-                              : item.progress;
-                            return (
-                              <div
-                                key={seg.index}
-                                className="rounded-lg bg-white p-2 dark:bg-slate-900"
-                              >
-                                <div className="flex justify-between font-mono-tabular text-[11px] text-slate-600 dark:text-slate-300">
-                                  <span>
-                                    {t.downloads.segmentLabel} {seg.index + 1}
-                                  </span>
-                                  <span>{pct}%</span>
-                                </div>
-                                <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
-                                  <div
-                                    className="h-full rounded-full bg-sky-600 dark:bg-sky-500"
-                                    style={{width: `${pct}%`}}
-                                  />
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      </div>
-                    )}
-
                     {/* Source URL + Copy */}
                     <div>
                       <span className="font-semibold text-slate-700 dark:text-slate-200">

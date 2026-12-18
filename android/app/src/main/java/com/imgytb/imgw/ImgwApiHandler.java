@@ -269,13 +269,15 @@ public final class ImgwApiHandler {
         );
 
         Map<String, String> headers = new HashMap<>(resolved.extraHeaders);
-        Map<String, String> reqHeaders = request.getRequestHeaders();
-        String clientRange = null;
-        if (reqHeaders != null) {
-            for (Map.Entry<String, String> entry : reqHeaders.entrySet()) {
-                if ("range".equalsIgnoreCase(entry.getKey())) {
-                    clientRange = entry.getValue();
-                    break;
+        String clientRange = uri.getQueryParameter("range");
+        if (clientRange == null || clientRange.trim().isEmpty()) {
+            Map<String, String> reqHeaders = request.getRequestHeaders();
+            if (reqHeaders != null) {
+                for (Map.Entry<String, String> entry : reqHeaders.entrySet()) {
+                    if ("range".equalsIgnoreCase(entry.getKey())) {
+                        clientRange = entry.getValue();
+                        break;
+                    }
                 }
             }
         }

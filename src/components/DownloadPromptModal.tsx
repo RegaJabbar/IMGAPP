@@ -10,7 +10,6 @@ import {
   ScanSearch,
   Upload,
   X,
-  Zap,
 } from 'lucide-react';
 import {
   useEffect,
@@ -41,7 +40,6 @@ import {
 interface DownloadPromptModalProps {
   request: PendingDownloadRequest | null;
   askBeforeDownload: boolean;
-  defaultThreads: 1 | 2 | 4 | 8;
   folders: FolderItem[];
   linkedDirectory: FileSystemDirectoryHandleLike | null;
   t: Translations;
@@ -55,7 +53,6 @@ interface DownloadPromptModalProps {
     folder: string;
     totalBytes: number | null;
     mimeType?: string;
-    threads: number;
     acceptRanges?: boolean;
     fileHandle?: FileSystemFileHandleLike | null;
     directoryHandle?: FileSystemDirectoryHandleLike | null;
@@ -65,7 +62,6 @@ interface DownloadPromptModalProps {
       url: string;
       filename?: string;
       folder: string;
-      threads?: number;
     }>
   ) => void;
   onImportLocalFile: (file: File, folder: string, customName?: string) => void;
@@ -82,7 +78,6 @@ type ShowDirectoryPickerFn = () => Promise<FileSystemDirectoryHandleLike>;
 export function DownloadPromptModal({
   request,
   askBeforeDownload,
-  defaultThreads,
   folders,
   linkedDirectory,
   t,
@@ -100,7 +95,6 @@ export function DownloadPromptModal({
   const [selectedFolder, setSelectedFolder] = useState<string>('games');
   const [userTouchedFolder, setUserTouchedFolder] = useState(false);
   const [userTouchedFilename, setUserTouchedFilename] = useState(false);
-  const [threads, setThreads] = useState<1 | 2 | 4 | 8>(defaultThreads);
   const [detectedSize, setDetectedSize] = useState<number | null>(null);
   const [detectedMime, setDetectedMime] = useState('application/octet-stream');
   const [acceptRanges, setAcceptRanges] = useState(false);
@@ -153,7 +147,6 @@ export function DownloadPromptModal({
     );
     setUserTouchedFolder(false);
     setUserTouchedFilename(false);
-    setThreads(defaultThreads);
     setDetectedSize(request.sizeBytes ?? null);
     setDetectedMime(request.mimeType || 'application/octet-stream');
     setAcceptRanges(Boolean(request.acceptRanges));
@@ -168,7 +161,7 @@ export function DownloadPromptModal({
     setGrabbedLinks(initialGrab);
     setSelectedGrabUrls(new Set(initialGrab.map((l) => l.url)));
     setScanDone(initialGrab.length > 0);
-  }, [defaultThreads, request]);
+  }, [request]);
 
   useEffect(() => {
     if (!request || mode !== 'single' || !url.trim()) return;
@@ -337,7 +330,6 @@ export function DownloadPromptModal({
           url: link,
           filename: extractFilenameFromUrl(link),
           folder: selectedFolder,
-          threads,
         }))
       );
       onClose();
@@ -352,7 +344,6 @@ export function DownloadPromptModal({
           url: l.url,
           filename: l.filename,
           folder: selectedFolder,
-          threads,
         }))
       );
       onClose();
@@ -374,15 +365,12 @@ export function DownloadPromptModal({
       folder: selectedFolder,
       totalBytes: detectedSize,
       mimeType: detectedMime,
-      threads,
       acceptRanges,
       fileHandle,
       directoryHandle: linkedDirectory,
     });
     onClose();
   };
-
-  const threadOptions: Array<1 | 2 | 4 | 8> = [1, 2, 4, 8];
 
   return (
     <div
@@ -737,36 +725,6 @@ export function DownloadPromptModal({
                       <span className="truncate">{displayName}</span>
                     </span>
                     {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          {/* Parallel Threads Selector */}
-          <div>
-            <div className="flex items-center gap-1.5">
-              <Zap className="h-3.5 w-3.5 text-sky-600 dark:text-sky-400" />
-              <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {t.downloads.modal.threadsLabel}
-              </span>
-            </div>
-            <div className="mt-1.5 grid grid-cols-4 gap-2">
-              {threadOptions.map((count) => {
-                const active = threads === count;
-                return (
-                  <button
-                    key={count}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => setThreads(count)}
-                    className={`min-h-[40px] rounded-xl border text-xs font-semibold transition-colors ${
-                      active
-                        ? 'border-sky-600 bg-sky-50 text-sky-700 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-300'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
-                    }`}
-                  >
-                    {count}x
                   </button>
                 );
               })}

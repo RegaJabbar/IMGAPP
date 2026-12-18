@@ -35,6 +35,8 @@ public class MainActivity extends BridgeActivity {
 
     private static final class PendingSave {
         OutputStream stream;
+        Uri contentUri;
+        File legacyFile;
         String displayPath;
     }
 
@@ -61,22 +63,33 @@ public class MainActivity extends BridgeActivity {
                     ContentValues values = new ContentValues();
                     values.put(MediaStore.Downloads.DISPLAY_NAME, safeName);
                     values.put(MediaStore.Downloads.MIME_TYPE, safeMime);
-                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS + "/IMGW");
+                    values.put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS);
+                    values.put(MediaStore.Downloads.IS_PENDING, 1);
                     Uri uri = activity.getContentResolver().insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values);
                     if (uri == null) return false;
+                    entry.contentUri = uri;
                     entry.stream = activity.getContentResolver().openOutputStream(uri);
-                    entry.displayPath = "Downloads/IMGW/" + safeName;
+                    entry.displayPath = "Download/" + safeName;
                 } else {
-                    File baseDir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
-                    if (baseDir == null) baseDir = activity.getFilesDir();
-                    File outDir = new File(baseDir, "IMGW");
-                    if (!outDir.exists() && !outDir.mkdirs()) return false;
-                    File outFile = new File(outDir, safeName);
+                    File publicDir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS);
+                    File targetDir = publicDir;
+                    if (targetDir == null || (!targetDir.exists() && !targetDir.mkdirs()) || !targetDir.canWrite()) {
+                        targetDir = activity.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
+                        if (targetDir == null) targetDir = activity.getFilesDir();
+                        if (!targetDir.exists() && !targetDir.mkdirs()) return false;
+                    }
+                    File outFile = new File(targetDir, safeName);
+                    entry.legacyFile = outFile;
                     entry.stream = new FileOutputStream(outFile);
-                    entry.displayPath = outFile.getAbsolutePath();
+                    entry.displayPath = targetDir.equals(publicDir)
+                        ? "Download/" + safeName
+                        : outFile.getAbsolutePath();
                 }
 
-                if (entry.stream == null) return false;
+                if (entry.stream == null) {
+                    cleanupEntry(entry);
+                    return false;
+                }
                 pendingSaves.put(id, entry);
                 return true;
             } catch (Exception e) {
@@ -93,7 +106,16 @@ public class MainActivity extends BridgeActivity {
                 entry.stream.write(bytes);
                 return true;
             } catch (Exception e) {
+                cancelSave(id);
                 return false;
+            }
+        }
+
+        @JavascriptInterface
+        public void cancelSave(String id) {
+            PendingSave entry = pendingSaves.remove(id);
+            if (entry != null) {
+                cleanupEntry(entry);
             }
         }
 
@@ -104,13 +126,42 @@ public class MainActivity extends BridgeActivity {
             try {
                 entry.stream.flush();
                 entry.stream.close();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && entry.contentUri != null) {
+                    ContentValues done = new ContentValues();
+                    done.put(MediaStore.Downloads.IS_PENDING, 0);
+                    activity.getContentResolver().update(entry.contentUri, done, null, null);
+                }
                 final String savedPath = entry.displayPath;
                 activity.runOnUiThread(() ->
-                    Toast.makeText(activity, "Saved: " + savedPath, Toast.LENGTH_SHORT).show()
+                    Toast.makeText(activity, "Saved to " + savedPath, Toast.LENGTH_SHORT).show()
                 );
                 return savedPath;
             } catch (IOException e) {
+                cleanupEntry(entry);
                 return "";
+            }
+        }
+
+        private void cleanupEntry(PendingSave entry) {
+            try {
+                if (entry.stream != null) entry.stream.close();
+            } catch (IOException ignored) {
+                // ignore
+            }
+            try {
+                if (entry.contentUri != null) {
+                    activity.getContentResolver().delete(entry.contentUri, null, null);
+                }
+            } catch (Exception ignored) {
+                // ignore
+            }
+            try {
+                if (entry.legacyFile != null && entry.legacyFile.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    entry.legacyFile.delete();
+                }
+            } catch (Exception ignored) {
+                // ignore
             }
         }
     }

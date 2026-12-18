@@ -3,14 +3,9 @@ import {
   BUILTIN_FOLDER_IDS,
   type AppPreferences,
   type DownloadItem,
-  type DownloadSegment,
   type FolderItem,
 } from '../types/app';
-import {
-  calculateEtaSeconds,
-  computeByteRanges,
-  createCustomFolder,
-} from '../utils/downloadLogic';
+import {calculateEtaSeconds, createCustomFolder} from '../utils/downloadLogic';
 import {
   appendChunk,
   assembleChunksToBlob,
@@ -63,10 +58,57 @@ export interface StartDownloadOptions {
   folder: string;
   totalBytes?: number | null;
   mimeType?: string;
-  threads?: number;
   acceptRanges?: boolean;
   fileHandle?: FileSystemFileHandleLike | null;
   directoryHandle?: FileSystemDirectoryHandleLike | null;
+}
+
+interface AndroidDownloadBridge {
+  beginSave: (id: string, filename: string, mimeType: string) => boolean;
+  appendSaveChunk: (id: string, base64Chunk: string) => boolean;
+  cancelSave?: (id: string) => void;
+  finishSave: (id: string) => string;
+}
+
+function getAndroidBridge(): AndroidDownloadBridge | undefined {
+  if (typeof window === 'undefined') return undefined;
+  return (window as unknown as {IMGWAndroid?: AndroidDownloadBridge})
+    .IMGWAndroid;
+}
+
+async function saveBlobToAndroidDownloads(
+  bridge: AndroidDownloadBridge,
+  id: string,
+  filename: string,
+  mimeType: string,
+  blob: Blob
+): Promise<string | undefined> {
+  const started = bridge.beginSave(
+    id,
+    filename,
+    mimeType || 'application/octet-stream'
+  );
+  if (!started) return undefined;
+
+  try {
+    const CHUNK_SIZE = 384 * 1024;
+    for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
+      const slice = blob.slice(offset, offset + CHUNK_SIZE);
+      const bytes = new Uint8Array(await slice.arrayBuffer());
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) {
+        binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      }
+      if (!bridge.appendSaveChunk(id, btoa(binary))) {
+        throw new Error('Chunk write failed');
+      }
+    }
+    const savedPath = bridge.finishSave(id);
+    return savedPath || undefined;
+  } catch {
+    bridge.cancelSave?.(id);
+    return undefined;
+  }
 }
 
 export function useDownloadManager(preferences: AppPreferences) {
@@ -138,12 +180,25 @@ export function useDownloadManager(preferences: AppPreferences) {
     []
   );
 
-  const writeCompletedToTargetHandle = useCallback(
+  const writeCompletedToDeviceTarget = useCallback(
     async (
       itemId: string,
       filename: string,
+      mimeType: string,
       blob: Blob
     ): Promise<string | undefined> => {
+      const androidBridge = getAndroidBridge();
+      if (androidBridge) {
+        const savedPath = await saveBlobToAndroidDownloads(
+          androidBridge,
+          itemId,
+          filename,
+          mimeType,
+          blob
+        );
+        if (savedPath) return savedPath;
+      }
+
       const fileHandle = fileHandlesRef.current.get(itemId);
       if (fileHandle) {
         try {
@@ -192,9 +247,10 @@ export function useDownloadManager(preferences: AppPreferences) {
         let mimeType = snapshot.mimeType || 'application/octet-stream';
         let resolvedFilename = snapshot.filename;
         let resolvedUrl = snapshot.url;
+        let downloadedBytes = snapshot.downloadedBytes || 0;
 
-        // 1. Always resolve real target URL, Content-Disposition filename, size & range support before fresh transfer
-        if (!totalBytes || snapshot.downloadedBytes === 0) {
+        // 1. Resolve real target URL, Content-Disposition filename, size & range support before fresh transfer
+        if (!totalBytes || downloadedBytes === 0) {
           try {
             const probeRes = await fetch(
               `/api/download/probe?url=${encodeURIComponent(snapshot.url)}`,
@@ -253,36 +309,22 @@ export function useDownloadManager(preferences: AppPreferences) {
           }
         }
 
-        const requestedThreads = Math.max(1, snapshot.threads || 1);
-        const canMultiThread =
-          resumable &&
-          totalBytes !== null &&
-          totalBytes >= 256 * 1024 &&
-          requestedThreads > 1;
-
-        let segments: DownloadSegment[] =
-          snapshot.segments && snapshot.segments.length > 0 && resumable
-            ? snapshot.segments.map((s) => ({...s}))
-            : canMultiThread && totalBytes
-              ? computeByteRanges(totalBytes, requestedThreads)
-              : [
-                  {
-                    index: 0,
-                    start: 0,
-                    end: totalBytes ? totalBytes - 1 : -1,
-                    downloaded: resumable ? snapshot.downloadedBytes : 0,
-                    status: 'pending',
-                  },
-                ];
-
-        if (!resumable && snapshot.downloadedBytes > 0) {
-          await deleteDownloadChunks(itemId);
+        // If the server doesn't support resume or previous bytes look corrupt, restart cleanly from 0
+        if (
+          !resumable ||
+          (totalBytes !== null && downloadedBytes > totalBytes)
+        ) {
+          if (downloadedBytes > 0) {
+            await deleteDownloadChunks(itemId);
+            downloadedBytes = 0;
+          }
         }
 
-        const initialDownloaded = segments.reduce(
-          (sum, seg) => sum + seg.downloaded,
-          0
-        );
+        // Always confirm chunk count matches stored bytes before resuming
+        let seq = await getDownloadChunkCount(itemId, 0);
+        if (downloadedBytes > 0 && seq === 0) {
+          downloadedBytes = 0;
+        }
 
         updateItem(itemId, (prev) => ({
           ...prev,
@@ -291,19 +333,82 @@ export function useDownloadManager(preferences: AppPreferences) {
           mimeType,
           totalBytes,
           resumable,
-          threads: segments.length,
-          segments,
-          downloadedBytes: initialDownloaded,
+          downloadedBytes,
           progress: totalBytes
-            ? calculateProgressPercent(initialDownloaded, totalBytes)
-            : prev.progress,
+            ? calculateProgressPercent(downloadedBytes, totalBytes)
+            : 0,
           status: 'downloading',
           errorMessage: undefined,
         }));
 
-        // Track live progress across all segments smoothly
+        const rangeParam =
+          resumable && downloadedBytes > 0
+            ? `&range=${encodeURIComponent(`bytes=${downloadedBytes}-`)}`
+            : '';
+
+        const streamUrl = `/api/download/stream?url=${encodeURIComponent(
+          resolvedUrl
+        )}&filename=${encodeURIComponent(resolvedFilename)}${rangeParam}`;
+
+        const response = await fetch(streamUrl, {
+          signal: controller.signal,
+        });
+
+        if (!response.ok && response.status !== 206) {
+          let errMsg = `HTTP ${response.status}`;
+          try {
+            const errJson = (await response.json()) as {error?: string};
+            if (errJson?.error) errMsg = errJson.error;
+          } catch {
+            // ignore non-JSON body
+          }
+          throw new Error(errMsg);
+        }
+
+        const streamDisp = response.headers.get('content-disposition') || '';
+        const streamNameHeader = response.headers.get('x-imgw-filename');
+        const {filename: headerName, fromContentDisposition: hasHeaderCd} =
+          resolveAuthoritativeFilename({
+            url: resolvedUrl,
+            contentDisposition: streamDisp,
+            currentFilename: streamNameHeader
+              ? decodeURIComponent(streamNameHeader)
+              : resolvedFilename,
+          });
+        if (
+          hasHeaderCd &&
+          headerName &&
+          headerName !== resolvedFilename &&
+          isGenericPlaceholderFilename(resolvedFilename)
+        ) {
+          resolvedFilename = headerName;
+          updateItem(itemId, (prev) => ({...prev, filename: headerName}));
+        }
+
+        // If server ignored Range and returned 200 full body when we had partial bytes, wipe old chunks so size never doubles
+        if (response.status === 200 && downloadedBytes > 0) {
+          await deleteDownloadChunks(itemId);
+          downloadedBytes = 0;
+          seq = 0;
+        }
+
+        if (totalBytes === null) {
+          const contentRange = response.headers.get('content-range') || '';
+          const rangeTotalMatch = /\/(\d+)$/.exec(contentRange);
+          if (rangeTotalMatch?.[1]) {
+            totalBytes = Number(rangeTotalMatch[1]);
+            updateItem(itemId, (prev) => ({...prev, totalBytes}));
+          } else if (response.status === 200) {
+            const cl = response.headers.get('content-length');
+            if (cl && Number.isFinite(Number(cl)) && Number(cl) > 0) {
+              totalBytes = Number(cl);
+              updateItem(itemId, (prev) => ({...prev, totalBytes}));
+            }
+          }
+        }
+
         let lastUiTime = performance.now();
-        let lastUiBytes = initialDownloaded;
+        let lastUiBytes = downloadedBytes;
 
         const emitProgress = (force = false) => {
           if (deletedIdsRef.current.has(itemId)) return;
@@ -311,126 +416,38 @@ export function useDownloadManager(preferences: AppPreferences) {
           const elapsed = now - lastUiTime;
           if (!force && elapsed < 180) return;
 
-          const totalDownloaded = segments.reduce(
-            (sum, seg) => sum + seg.downloaded,
-            0
-          );
-          const deltaBytes = Math.max(0, totalDownloaded - lastUiBytes);
+          const deltaBytes = Math.max(0, downloadedBytes - lastUiBytes);
           const speed =
             elapsed > 0 ? Math.round((deltaBytes / elapsed) * 1000) : 0;
           lastUiTime = now;
-          lastUiBytes = totalDownloaded;
+          lastUiBytes = downloadedBytes;
 
           const pct = totalBytes
-            ? calculateProgressPercent(totalDownloaded, totalBytes)
-            : Math.min(95, Math.round((totalDownloaded / (1024 * 1024)) * 12));
-          const eta = calculateEtaSeconds(totalDownloaded, totalBytes, speed);
+            ? calculateProgressPercent(downloadedBytes, totalBytes)
+            : Math.min(95, Math.round((downloadedBytes / (1024 * 1024)) * 12));
+          const eta = calculateEtaSeconds(downloadedBytes, totalBytes, speed);
 
           updateItem(itemId, (prev) => ({
             ...prev,
-            downloadedBytes: totalDownloaded,
+            downloadedBytes,
             speedBytesPerSec: speed,
             etaSeconds: eta,
             progress: pct,
-            segments: segments.map((s) => ({...s})),
           }));
         };
 
-        const runSegment = async (seg: DownloadSegment) => {
-          const targetLength =
-            seg.end >= seg.start ? seg.end - seg.start + 1 : null;
-          if (targetLength !== null && seg.downloaded >= targetLength) {
-            seg.status = 'completed';
-            return;
+        if (!response.body) {
+          const buf = new Uint8Array(await response.arrayBuffer());
+          if (buf.byteLength > 0) {
+            await appendChunk(itemId, 0, seq++, buf);
+            downloadedBytes += buf.byteLength;
           }
-
-          seg.status = 'downloading';
-          const rangeStart = seg.start + seg.downloaded;
-          const isPartialResume = rangeStart > 0 || seg.end >= 0;
-          const rangeParam =
-            resumable && isPartialResume
-              ? `&range=${encodeURIComponent(
-                  seg.end >= 0
-                    ? `bytes=${rangeStart}-${seg.end}`
-                    : `bytes=${rangeStart}-`
-                )}`
-              : '';
-
-          const streamUrl = `/api/download/stream?url=${encodeURIComponent(
-            resolvedUrl
-          )}&filename=${encodeURIComponent(resolvedFilename)}${rangeParam}`;
-
-          const response = await fetch(streamUrl, {
-            signal: controller.signal,
-          });
-
-          if (!response.ok && response.status !== 206) {
-            let errMsg = `HTTP ${response.status}`;
-            try {
-              const errJson = (await response.json()) as {error?: string};
-              if (errJson?.error) errMsg = errJson.error;
-            } catch {
-              // ignore non-JSON body
-            }
-            throw new Error(errMsg);
-          }
-
-          const streamDisp = response.headers.get('content-disposition') || '';
-          const streamNameHeader = response.headers.get('x-imgw-filename');
-          const {filename: headerName, fromContentDisposition: hasHeaderCd} =
-            resolveAuthoritativeFilename({
-              url: resolvedUrl,
-              contentDisposition: streamDisp,
-              currentFilename: streamNameHeader
-                ? decodeURIComponent(streamNameHeader)
-                : resolvedFilename,
-            });
-          if (
-            hasHeaderCd &&
-            headerName &&
-            headerName !== resolvedFilename &&
-            isGenericPlaceholderFilename(resolvedFilename)
-          ) {
-            resolvedFilename = headerName;
-            updateItem(itemId, (prev) => ({...prev, filename: headerName}));
-          }
-
-          // If server ignored Range and returned 200 full body when we had partial bytes:
-          if (
-            response.status === 200 &&
-            seg.index === 0 &&
-            seg.downloaded > 0
-          ) {
-            await deleteDownloadChunks(itemId);
-            seg.downloaded = 0;
-            lastUiBytes = 0;
-          }
-
-          if (totalBytes === null) {
-            const cl = response.headers.get('content-length');
-            if (cl && Number.isFinite(Number(cl))) {
-              totalBytes = Number(cl);
-              updateItem(itemId, (prev) => ({...prev, totalBytes}));
-            }
-          }
-
-          let seq = await getDownloadChunkCount(itemId, seg.index);
-
-          if (!response.body) {
-            const buf = new Uint8Array(await response.arrayBuffer());
-            if (buf.byteLength > 0) {
-              await appendChunk(itemId, seg.index, seq++, buf);
-              seg.downloaded += buf.byteLength;
-            }
-            seg.status = 'completed';
-            emitProgress(true);
-            return;
-          }
-
+          emitProgress(true);
+        } else {
           const reader = response.body.getReader();
           let pendingBuffer: Uint8Array[] = [];
           let pendingSize = 0;
-          const FLUSH_THRESHOLD = 128 * 1024; // Batch IDB writes in 128KB blocks for speed & clean pause
+          const FLUSH_THRESHOLD = 128 * 1024;
 
           const flushBuffer = async () => {
             if (pendingSize === 0) return;
@@ -442,7 +459,7 @@ export function useDownloadManager(preferences: AppPreferences) {
             }
             pendingBuffer = [];
             pendingSize = 0;
-            await appendChunk(itemId, seg.index, seq++, merged);
+            await appendChunk(itemId, 0, seq++, merged);
           };
 
           while (true) {
@@ -451,7 +468,7 @@ export function useDownloadManager(preferences: AppPreferences) {
             if (value && value.byteLength > 0) {
               pendingBuffer.push(value);
               pendingSize += value.byteLength;
-              seg.downloaded += value.byteLength;
+              downloadedBytes += value.byteLength;
 
               if (pendingSize >= FLUSH_THRESHOLD) {
                 await flushBuffer();
@@ -461,11 +478,8 @@ export function useDownloadManager(preferences: AppPreferences) {
           }
 
           await flushBuffer();
-          seg.status = 'completed';
           emitProgress(true);
-        };
-
-        await Promise.all(segments.map((seg) => runSegment(seg)));
+        }
 
         if (deletedIdsRef.current.has(itemId)) {
           await permanentlyDeleteDownloadStorage(
@@ -476,10 +490,6 @@ export function useDownloadManager(preferences: AppPreferences) {
           return;
         }
 
-        const totalDownloaded = segments.reduce(
-          (sum, seg) => sum + seg.downloaded,
-          0
-        );
         const assembledBlob =
           (await assembleChunksToBlob(itemId, mimeType)) ??
           new Blob([], {type: mimeType});
@@ -487,23 +497,24 @@ export function useDownloadManager(preferences: AppPreferences) {
         await saveBlob(itemId, assembledBlob);
         await deleteDownloadChunks(itemId);
 
-        const savedDevicePath = await writeCompletedToTargetHandle(
+        const actualSize = assembledBlob.size;
+        const savedDevicePath = await writeCompletedToDeviceTarget(
           itemId,
           resolvedFilename,
+          mimeType,
           assembledBlob
         );
 
         updateItem(itemId, (prev) => ({
           ...prev,
-          downloadedBytes: totalDownloaded || assembledBlob.size,
-          totalBytes: prev.totalBytes ?? (totalDownloaded || assembledBlob.size),
+          downloadedBytes: actualSize,
+          totalBytes: actualSize,
           progress: 100,
           speedBytesPerSec: 0,
           etaSeconds: null,
           status: 'completed',
           completedAt: Date.now(),
           hasLocalBlob: true,
-          segments: segments.map((s) => ({...s, status: 'completed'})),
           deviceFolderName: savedDevicePath || prev.deviceFolderName,
         }));
 
@@ -521,9 +532,6 @@ export function useDownloadManager(preferences: AppPreferences) {
             status: 'paused',
             speedBytesPerSec: 0,
             etaSeconds: null,
-            segments: prev.segments?.map((s) =>
-              s.status === 'downloading' ? {...s, status: 'paused'} : s
-            ),
           }));
           await refreshStorageStats();
         } else {
@@ -541,9 +549,6 @@ export function useDownloadManager(preferences: AppPreferences) {
             retryCount: prev.retryCount + 1,
             errorMessage:
               err instanceof Error ? err.message : 'Download failed',
-            segments: prev.segments?.map((s) =>
-              s.status === 'downloading' ? {...s, status: 'failed'} : s
-            ),
           }));
 
           if (canRetry) {
@@ -566,27 +571,22 @@ export function useDownloadManager(preferences: AppPreferences) {
         activeRunnersRef.current.delete(itemId);
       }
     },
-    [refreshStorageStats, updateItem, writeCompletedToTargetHandle]
+    [refreshStorageStats, updateItem, writeCompletedToDeviceTarget]
   );
 
-  // Queue dispatcher: automatically start queued items up to maxConcurrentDownloads
+  // Simple single-stream queue: download one file at a time for accuracy and low memory usage on Android
   useEffect(() => {
-    const runningCount = downloads.filter(
-      (d) => d.status === 'downloading'
-    ).length;
-    const maxConcurrent = Math.max(1, preferences.maxConcurrentDownloads);
-    if (runningCount >= maxConcurrent) return;
+    const isRunning = downloads.some((d) => d.status === 'downloading');
+    if (isRunning || activeRunnersRef.current.size > 0) return;
 
-    const slotsAvailable = maxConcurrent - runningCount;
-    const queuedItems = downloads
-      .filter((d) => d.status === 'queued' && !activeRunnersRef.current.has(d.id))
-      .slice(-slotsAvailable)
-      .reverse();
+    const nextQueued = [...downloads]
+      .reverse()
+      .find((d) => d.status === 'queued' && !activeRunnersRef.current.has(d.id));
 
-    for (const item of queuedItems) {
-      void runDownloadWorker(item.id);
+    if (nextQueued) {
+      void runDownloadWorker(nextQueued.id);
     }
-  }, [downloads, preferences.maxConcurrentDownloads, runDownloadWorker]);
+  }, [downloads, runDownloadWorker]);
 
   const startDownload = useCallback(
     (options: StartDownloadOptions): string => {
@@ -617,7 +617,6 @@ export function useDownloadManager(preferences: AppPreferences) {
         speedBytesPerSec: 0,
         etaSeconds: null,
         progress: 0,
-        threads: options.threads ?? preferences.defaultThreads,
         resumable: Boolean(options.acceptRanges),
         retryCount: 0,
         createdAt: Date.now(),
@@ -628,7 +627,7 @@ export function useDownloadManager(preferences: AppPreferences) {
       setDownloads((prev) => [newItem, ...prev]);
       return id;
     },
-    [linkedDirectory, preferences.defaultThreads]
+    [linkedDirectory]
   );
 
   const startBatchDownloads = useCallback(
@@ -637,7 +636,6 @@ export function useDownloadManager(preferences: AppPreferences) {
         url: string;
         filename?: string;
         folder: string;
-        threads?: number;
       }>
     ) => {
       const createdIds: string[] = [];
@@ -664,7 +662,6 @@ export function useDownloadManager(preferences: AppPreferences) {
           speedBytesPerSec: 0,
           etaSeconds: null,
           progress: 0,
-          threads: opt.threads ?? preferences.defaultThreads,
           resumable: false,
           retryCount: 0,
           createdAt: Date.now() - idx,
@@ -676,7 +673,7 @@ export function useDownloadManager(preferences: AppPreferences) {
       setDownloads((prev) => [...newItems, ...prev]);
       return createdIds;
     },
-    [linkedDirectory, preferences.defaultThreads]
+    [linkedDirectory]
   );
 
   const importLocalFile = useCallback(
@@ -696,7 +693,6 @@ export function useDownloadManager(preferences: AppPreferences) {
         speedBytesPerSec: 0,
         etaSeconds: null,
         progress: 100,
-        threads: 1,
         resumable: false,
         retryCount: 0,
         createdAt: Date.now(),
@@ -710,17 +706,20 @@ export function useDownloadManager(preferences: AppPreferences) {
     [refreshStorageStats]
   );
 
-  const pauseDownload = useCallback((id: string) => {
-    pausedIdsRef.current.add(id);
-    const controller = controllersRef.current.get(id);
-    if (controller) {
-      controller.abort();
-    } else {
-      updateItem(id, (prev) =>
-        prev.status === 'queued' ? {...prev, status: 'paused'} : prev
-      );
-    }
-  }, [updateItem]);
+  const pauseDownload = useCallback(
+    (id: string) => {
+      pausedIdsRef.current.add(id);
+      const controller = controllersRef.current.get(id);
+      if (controller) {
+        controller.abort();
+      } else {
+        updateItem(id, (prev) =>
+          prev.status === 'queued' ? {...prev, status: 'paused'} : prev
+        );
+      }
+    },
+    [updateItem]
+  );
 
   const resumeDownload = useCallback(
     (id: string) => {
@@ -909,49 +908,21 @@ export function useDownloadManager(preferences: AppPreferences) {
     async (item: DownloadItem) => {
       const blob = await getBlob(item.id);
       if (blob) {
-        const androidBridge = (
-          window as unknown as {
-            IMGWAndroid?: {
-              beginSave: (id: string, filename: string, mimeType: string) => boolean;
-              appendSaveChunk: (id: string, base64Chunk: string) => boolean;
-              finishSave: (id: string) => string;
-            };
-          }
-        ).IMGWAndroid;
-
+        const androidBridge = getAndroidBridge();
         if (androidBridge) {
-          try {
-            const started = androidBridge.beginSave(
-              item.id,
-              item.filename,
-              item.mimeType || 'application/octet-stream'
-            );
-            if (started) {
-              const CHUNK_SIZE = 384 * 1024;
-              for (let offset = 0; offset < blob.size; offset += CHUNK_SIZE) {
-                const slice = blob.slice(offset, offset + CHUNK_SIZE);
-                const bytes = new Uint8Array(await slice.arrayBuffer());
-                let binary = '';
-                for (let i = 0; i < bytes.length; i += 0x8000) {
-                  binary += String.fromCharCode(
-                    ...bytes.subarray(i, i + 0x8000)
-                  );
-                }
-                if (!androidBridge.appendSaveChunk(item.id, btoa(binary))) {
-                  throw new Error('Chunk write failed');
-                }
-              }
-              const savedPath = androidBridge.finishSave(item.id);
-              if (savedPath) {
-                updateItem(item.id, (prev) => ({
-                  ...prev,
-                  deviceFolderName: savedPath,
-                }));
-                return true;
-              }
-            }
-          } catch {
-            // fallback to web download below
+          const savedPath = await saveBlobToAndroidDownloads(
+            androidBridge,
+            item.id,
+            item.filename,
+            item.mimeType || 'application/octet-stream',
+            blob
+          );
+          if (savedPath) {
+            updateItem(item.id, (prev) => ({
+              ...prev,
+              deviceFolderName: savedPath,
+            }));
+            return true;
           }
         }
 
@@ -1005,7 +976,10 @@ export function useDownloadManager(preferences: AppPreferences) {
     async (item: DownloadItem): Promise<boolean> => {
       const blob = await getBlob(item.id);
       if (!blob) return false;
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function'
+      ) {
         try {
           const file = new File([blob], item.filename, {
             type: item.mimeType || 'application/octet-stream',
