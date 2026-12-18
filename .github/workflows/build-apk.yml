@@ -1,0 +1,95 @@
+name: Build IMGW Android APK
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+jobs:
+  build-apk:
+    name: Build Android APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Install Android SDK 35 components
+        run: sdkmanager "platforms;android-35" "build-tools;35.0.0"
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Install Node dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Typecheck and run unit tests
+        run: |
+          npm run lint
+          npm test
+
+      - name: Build web bundle and sync Capacitor Android
+        run: |
+          npm run build
+          npx cap sync android
+
+      - name: Build Debug APK (install-ready)
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../IMGW-0.1-beta-debug.apk
+
+      - name: Build Release APK (unsigned or signed)
+        working-directory: android
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          ./gradlew assembleRelease --no-daemon
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
+            BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
+            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk ../IMGW-0.1-beta-aligned.apk
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks release.keystore \
+              --ks-pass env:KEYSTORE_PASSWORD \
+              --key-alias "$KEY_ALIAS" \
+              --key-pass env:KEY_PASSWORD \
+              --out ../IMGW-0.1-beta-release-signed.apk \
+              ../IMGW-0.1-beta-aligned.apk
+            rm -f release.keystore ../IMGW-0.1-beta-aligned.apk
+          else
+            cp app/build/outputs/apk/release/app-release-unsigned.apk ../IMGW-0.1-beta-release-unsigned.apk
+          fi
+
+      - name: Upload APK artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: IMGW-0.1-beta-APK
+          path: IMGW-0.1-beta-*.apk
+          if-no-files-found: error
+          retention-days: 30

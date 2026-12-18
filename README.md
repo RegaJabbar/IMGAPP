@@ -1,11 +1,18 @@
-<div align="center">
+# IMGW (Version 0.1 beta)
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+Mobile-first in-app browser locked to `https://imgytb.blogspot.com/`, paired with a multi-thread resumable download manager in English and Kurdish.
 
-  <h1>Built with AI Studio</h2>
+## Build APK on GitHub Actions
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+1. Push this repository to GitHub (branch `main` or `master`, or trigger **Actions -> Build IMGW Android APK -> Run workflow**).
+2. Open the completed workflow run and download the **`IMGW-0.1-beta-APK`** artifact.
+3. Install **`IMGW-0.1-beta-debug.apk`** directly on Android (it is debug-signed and install-ready).
+4. Optional signed release APK: add repository secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD`.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Local Development & APK Build
 
-</div>
+```bash
+npm install
+npm run dev          # Run web app + proxy server on port 3000
+npm run android:apk  # Requires JDK 21 and Android SDK 35
+```

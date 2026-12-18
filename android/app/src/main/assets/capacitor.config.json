@@ -1,0 +1,11 @@
+{
+	"appId": "com.imgytb.imgw",
+	"appName": "IMGW",
+	"webDir": "dist",
+	"server": {
+		"androidScheme": "https"
+	},
+	"android": {
+		"allowMixedContent": true
+	}
+}
