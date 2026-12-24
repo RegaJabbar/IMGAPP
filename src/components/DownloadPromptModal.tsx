@@ -1,8 +1,7 @@
 import {
-  Check,
+  CheckCircle2,
   Download,
   FolderOpen,
-  FolderPlus,
   HardDrive,
   Link2,
   Layers,
@@ -23,13 +22,13 @@ import type {
   FileSystemDirectoryHandleLike,
   FileSystemFileHandleLike,
 } from '../hooks/useDownloadManager';
-import type {BuiltInFolderId, Translations} from '../i18n/translations';
+import type {Translations} from '../i18n/translations';
 import type {
-  FolderItem,
   GrabbedLink,
   PendingDownloadRequest,
+  SelectedDeviceFolder,
 } from '../types/app';
-import {parseBatchUrls, suggestFolderForFilename} from '../utils/downloadLogic';
+import {parseBatchUrls} from '../utils/downloadLogic';
 import {
   extractFilenameFromUrl,
   formatBytes,
@@ -40,17 +39,20 @@ import {
 interface DownloadPromptModalProps {
   request: PendingDownloadRequest | null;
   askBeforeDownload: boolean;
-  folders: FolderItem[];
+  isAndroidNative: boolean;
+  supportsPcDirectoryPicker: boolean;
+  supportsPcSaveFilePicker: boolean;
+  selectedDeviceFolder: SelectedDeviceFolder | null;
   linkedDirectory: FileSystemDirectoryHandleLike | null;
   t: Translations;
   onClose: () => void;
   onToggleAskNextTime: (value: boolean) => void;
-  onCreateFolder: (name: string) => FolderItem | null;
-  onLinkDirectory: (dir: FileSystemDirectoryHandleLike | null) => void;
+  onChooseDeviceFolder: () => Promise<SelectedDeviceFolder | null>;
   onConfirmDownload: (params: {
     url: string;
     filename: string;
-    folder: string;
+    deviceFolderName?: string;
+    deviceFolderUri?: string;
     totalBytes: number | null;
     mimeType?: string;
     acceptRanges?: boolean;
@@ -61,10 +63,12 @@ interface DownloadPromptModalProps {
     items: Array<{
       url: string;
       filename?: string;
-      folder: string;
-    }>
+      deviceFolderName?: string;
+      deviceFolderUri?: string;
+    }>,
+    directoryHandle?: FileSystemDirectoryHandleLike | null
   ) => void;
-  onImportLocalFile: (file: File, folder: string, customName?: string) => void;
+  onImportLocalFile: (file: File, customName?: string) => void;
 }
 
 type ModalMode = 'single' | 'batch' | 'grab';
@@ -73,18 +77,18 @@ type ShowSaveFilePickerFn = (options?: {
   suggestedName?: string;
 }) => Promise<FileSystemFileHandleLike>;
 
-type ShowDirectoryPickerFn = () => Promise<FileSystemDirectoryHandleLike>;
-
 export function DownloadPromptModal({
   request,
   askBeforeDownload,
-  folders,
+  isAndroidNative,
+  supportsPcDirectoryPicker,
+  supportsPcSaveFilePicker,
+  selectedDeviceFolder,
   linkedDirectory,
   t,
   onClose,
   onToggleAskNextTime,
-  onCreateFolder,
-  onLinkDirectory,
+  onChooseDeviceFolder,
   onConfirmDownload,
   onConfirmBatch,
   onImportLocalFile,
@@ -92,8 +96,6 @@ export function DownloadPromptModal({
   const [mode, setMode] = useState<ModalMode>('single');
   const [url, setUrl] = useState('');
   const [filename, setFilename] = useState('');
-  const [selectedFolder, setSelectedFolder] = useState<string>('games');
-  const [userTouchedFolder, setUserTouchedFolder] = useState(false);
   const [userTouchedFilename, setUserTouchedFilename] = useState(false);
   const [detectedSize, setDetectedSize] = useState<number | null>(null);
   const [detectedMime, setDetectedMime] = useState('application/octet-stream');
@@ -101,12 +103,10 @@ export function DownloadPromptModal({
   const [isProbing, setIsProbing] = useState(false);
   const [isHtmlWarning, setIsHtmlWarning] = useState(false);
   const [urlError, setUrlError] = useState('');
+  const [folderError, setFolderError] = useState('');
   const [fileHandle, setFileHandle] = useState<FileSystemFileHandleLike | null>(
     null
   );
-
-  const [showNewFolderInput, setShowNewFolderInput] = useState(false);
-  const [newFolderName, setNewFolderName] = useState('');
 
   // Batch URLs state
   const [batchText, setBatchText] = useState('');
@@ -122,16 +122,12 @@ export function DownloadPromptModal({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
-  const isTopLevelWindow =
-    typeof window !== 'undefined' && window.self === window.top;
-  const supportsSaveFilePicker =
-    isTopLevelWindow &&
-    typeof (window as unknown as {showSaveFilePicker?: ShowSaveFilePickerFn})
-      .showSaveFilePicker === 'function';
-  const supportsDirPicker =
-    isTopLevelWindow &&
-    typeof (window as unknown as {showDirectoryPicker?: ShowDirectoryPickerFn})
-      .showDirectoryPicker === 'function';
+  const canPickDeviceFolder = isAndroidNative || supportsPcDirectoryPicker;
+  const chosenFolderLabel =
+    fileHandle?.name || selectedDeviceFolder?.name || linkedDirectory?.name || '';
+  const hasChosenFolder = Boolean(
+    fileHandle || selectedDeviceFolder || linkedDirectory
+  );
 
   useEffect(() => {
     if (!request) return;
@@ -141,20 +137,14 @@ export function DownloadPromptModal({
       request.filename ||
       (request.url ? extractFilenameFromUrl(request.url) : '');
     setFilename(initialName);
-    setSelectedFolder(
-      request.folder ||
-        (initialName ? suggestFolderForFilename(initialName) : 'games')
-    );
-    setUserTouchedFolder(false);
     setUserTouchedFilename(false);
     setDetectedSize(request.sizeBytes ?? null);
     setDetectedMime(request.mimeType || 'application/octet-stream');
     setAcceptRanges(Boolean(request.acceptRanges));
     setIsHtmlWarning(false);
     setUrlError('');
+    setFolderError('');
     setFileHandle(null);
-    setShowNewFolderInput(false);
-    setNewFolderName('');
     setBatchText('');
     setGrabUrl(request.grabPageUrl || 'https://imgytb.blogspot.com/');
     const initialGrab = request.detectedLinks || [];
@@ -162,6 +152,12 @@ export function DownloadPromptModal({
     setSelectedGrabUrls(new Set(initialGrab.map((l) => l.url)));
     setScanDone(initialGrab.length > 0);
   }, [request]);
+
+  useEffect(() => {
+    if (hasChosenFolder && folderError) {
+      setFolderError('');
+    }
+  }, [folderError, hasChosenFolder]);
 
   useEffect(() => {
     if (!request || mode !== 'single' || !url.trim()) return;
@@ -205,9 +201,6 @@ export function DownloadPromptModal({
             request.source === 'manual')
         ) {
           setFilename(data.filename);
-          if (!userTouchedFolder) {
-            setSelectedFolder(suggestFolderForFilename(data.filename));
-          }
         }
       } catch {
         // ignore probe failure
@@ -220,22 +213,20 @@ export function DownloadPromptModal({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [mode, request, url, userTouchedFilename, userTouchedFolder]);
+  }, [mode, request, url, userTouchedFilename]);
 
   const parsedBatchUrls = useMemo(() => parseBatchUrls(batchText), [batchText]);
 
   if (!request) return null;
 
-  const resolveFolderDisplayName = (folder: FolderItem): string => {
-    if (folder.isBuiltIn) {
-      const builtInKey = folder.id as BuiltInFolderId;
-      return t.downloads.folders[builtInKey] ?? folder.name;
-    }
-    return folder.name;
+  const handleChooseFolder = async () => {
+    setFolderError('');
+    setFileHandle(null);
+    await onChooseDeviceFolder();
   };
 
-  const handleChooseSaveLocation = async () => {
-    if (!supportsSaveFilePicker) return;
+  const handleChooseSaveFile = async () => {
+    if (!supportsPcSaveFilePicker) return;
     try {
       const picker = (
         window as unknown as {showSaveFilePicker: ShowSaveFilePickerFn}
@@ -246,6 +237,7 @@ export function DownloadPromptModal({
         ),
       });
       setFileHandle(handle);
+      setFolderError('');
       if (handle.name) {
         setFilename(handle.name);
         setUserTouchedFilename(true);
@@ -255,33 +247,10 @@ export function DownloadPromptModal({
     }
   };
 
-  const handlePickDeviceDirectory = async () => {
-    if (!supportsDirPicker) return;
-    try {
-      const picker = (
-        window as unknown as {showDirectoryPicker: ShowDirectoryPickerFn}
-      ).showDirectoryPicker;
-      const dir = await picker();
-      onLinkDirectory(dir);
-    } catch {
-      // cancelled
-    }
-  };
-
-  const handleCreateNewFolder = () => {
-    const created = onCreateFolder(newFolderName);
-    if (created) {
-      setSelectedFolder(created.id);
-      setUserTouchedFolder(true);
-      setNewFolderName('');
-      setShowNewFolderInput(false);
-    }
-  };
-
   const handleLocalFileChange = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    onImportLocalFile(file, selectedFolder, file.name);
+    onImportLocalFile(file, file.name);
     onClose();
   };
 
@@ -320,6 +289,11 @@ export function DownloadPromptModal({
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
 
+    if (canPickDeviceFolder && !hasChosenFolder) {
+      setFolderError(t.downloads.modal.folderRequiredError);
+      return;
+    }
+
     if (mode === 'batch') {
       if (parsedBatchUrls.length === 0) {
         setUrlError(t.downloads.modal.invalidUrl);
@@ -329,8 +303,10 @@ export function DownloadPromptModal({
         parsedBatchUrls.map((link) => ({
           url: link,
           filename: extractFilenameFromUrl(link),
-          folder: selectedFolder,
-        }))
+          deviceFolderName: selectedDeviceFolder?.name || linkedDirectory?.name,
+          deviceFolderUri: selectedDeviceFolder?.uri,
+        })),
+        linkedDirectory
       );
       onClose();
       return;
@@ -343,8 +319,10 @@ export function DownloadPromptModal({
         chosen.map((l) => ({
           url: l.url,
           filename: l.filename,
-          folder: selectedFolder,
-        }))
+          deviceFolderName: selectedDeviceFolder?.name || linkedDirectory?.name,
+          deviceFolderUri: selectedDeviceFolder?.uri,
+        })),
+        linkedDirectory
       );
       onClose();
       return;
@@ -362,7 +340,11 @@ export function DownloadPromptModal({
     onConfirmDownload({
       url: validation.url.toString(),
       filename: finalName,
-      folder: selectedFolder,
+      deviceFolderName:
+        fileHandle?.name ||
+        selectedDeviceFolder?.name ||
+        linkedDirectory?.name,
+      deviceFolderUri: selectedDeviceFolder?.uri,
       totalBytes: detectedSize,
       mimeType: detectedMime,
       acceptRanges,
@@ -663,134 +645,108 @@ export function DownloadPromptModal({
             </div>
           )}
 
-          {/* Working Destination Folder Selector + Inline Folder Creation */}
-          <div>
-            <div className="flex items-center justify-between gap-2">
-              <span className="block text-xs font-semibold text-slate-600 dark:text-slate-300">
-                {t.downloads.modal.folderLabel}
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowNewFolderInput((v) => !v)}
-                className="flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400"
-              >
-                <FolderPlus className="h-3.5 w-3.5" />
-                <span>{t.downloads.createFolderBtn}</span>
-              </button>
-            </div>
-
-            {showNewFolderInput && (
-              <div className="mt-2 flex items-center gap-2">
-                <input
-                  type="text"
-                  value={newFolderName}
-                  onChange={(e) => setNewFolderName(e.target.value)}
-                  placeholder={t.downloads.newFolderPlaceholder}
-                  aria-label={t.downloads.newFolderPlaceholder}
-                  className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                />
-                <button
-                  type="button"
-                  onClick={handleCreateNewFolder}
-                  disabled={!newFolderName.trim()}
-                  className="flex min-h-[38px] items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
+          {/* Real Device Storage Folder Picker */}
+          <div className="rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-700 dark:bg-slate-800/60">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex min-w-0 items-start gap-2.5">
+                <div
+                  className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${
+                    hasChosenFolder
+                      ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400'
+                      : 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400'
+                  }`}
                 >
-                  <Check className="h-3.5 w-3.5" />
-                  <span>{t.downloads.createFolderBtn}</span>
-                </button>
-              </div>
-            )}
-
-            <div className="mt-2 grid grid-cols-2 gap-2">
-              {folders.map((folder) => {
-                const selected = selectedFolder === folder.id;
-                const displayName = resolveFolderDisplayName(folder);
-                return (
-                  <button
-                    key={folder.id}
-                    type="button"
-                    aria-pressed={selected}
-                    onClick={() => {
-                      setSelectedFolder(folder.id);
-                      setUserTouchedFolder(true);
-                    }}
-                    className={`flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${
-                      selected
-                        ? 'border-sky-600 bg-sky-50 text-sky-700 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-300'
-                        : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/70'
+                  {hasChosenFolder ? (
+                    <CheckCircle2 className="h-4 w-4" />
+                  ) : (
+                    <FolderOpen className="h-4 w-4" />
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <p className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                    {t.downloads.modal.folderLabel}
+                  </p>
+                  <p
+                    dir="ltr"
+                    data-testid="chosen-device-folder"
+                    className={`mt-0.5 truncate text-xs font-medium ${
+                      hasChosenFolder
+                        ? 'text-emerald-700 dark:text-emerald-400'
+                        : 'text-slate-500 dark:text-slate-400'
                     }`}
                   >
-                    <span className="flex min-w-0 items-center gap-1.5">
-                      <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                      <span className="truncate">{displayName}</span>
-                    </span>
-                    {selected && <Check className="h-3.5 w-3.5 shrink-0" />}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
+                    {hasChosenFolder
+                      ? chosenFolderLabel
+                      : canPickDeviceFolder
+                        ? t.downloads.modal.noFolderChosen
+                        : t.downloads.modal.pickerBlockedHint}
+                  </p>
+                </div>
+              </div>
 
-          {/* Device Save Picker / Local File Import */}
-          <div className="space-y-2">
-            <div className="flex flex-wrap items-center gap-2">
-              {supportsSaveFilePicker && mode === 'single' && (
+              {canPickDeviceFolder && (
                 <button
                   type="button"
-                  onClick={handleChooseSaveLocation}
-                  className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+                  data-testid="choose-device-folder-btn"
+                  onClick={() => void handleChooseFolder()}
+                  className="flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 active:scale-[0.98] dark:bg-sky-500 dark:text-white dark:hover:bg-sky-600"
                 >
-                  <HardDrive className="h-4 w-4 shrink-0" />
-                  <span className="truncate">
-                    {fileHandle
-                      ? `${t.downloads.modal.saveLocationChosen}: ${fileHandle.name}`
-                      : t.downloads.modal.selectSaveLocation}
+                  <FolderOpen className="h-3.5 w-3.5 shrink-0" />
+                  <span>
+                    {hasChosenFolder
+                      ? t.downloads.changeFolderBtn
+                      : t.downloads.chooseFolderBtn}
                   </span>
                 </button>
               )}
-
-              {supportsDirPicker && (
-                <button
-                  type="button"
-                  onClick={handlePickDeviceDirectory}
-                  className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                >
-                  <HardDrive className="h-4 w-4 shrink-0" />
-                  <span className="truncate">
-                    {linkedDirectory
-                      ? `${t.downloads.deviceFolderConnected}: ${linkedDirectory.name}`
-                      : t.downloads.deviceFolderBtn}
-                  </span>
-                </button>
-              )}
-
-              {request.source === 'manual' && mode === 'single' && (
-                <>
-                  <input
-                    ref={fileInputRef}
-                    type="file"
-                    onChange={handleLocalFileChange}
-                    className="hidden"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
-                  >
-                    <Upload className="h-4 w-4 shrink-0" />
-                    <span className="truncate">
-                      {t.downloads.modal.selectLocalFile}
-                    </span>
-                  </button>
-                </>
-              )}
             </div>
 
-            {!supportsSaveFilePicker && !supportsDirPicker && (
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                {t.downloads.modal.pickerBlockedHint}
+            {folderError && (
+              <p className="mt-2 text-xs font-semibold text-rose-600 dark:text-rose-400">
+                {folderError}
               </p>
             )}
+
+            {(supportsPcSaveFilePicker && mode === 'single') ||
+            (request.source === 'manual' && mode === 'single') ? (
+              <div className="mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-700">
+                {supportsPcSaveFilePicker && mode === 'single' && (
+                  <button
+                    type="button"
+                    onClick={() => void handleChooseSaveFile()}
+                    className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                  >
+                    <HardDrive className="h-3.5 w-3.5 shrink-0" />
+                    <span className="truncate">
+                      {fileHandle
+                        ? `${t.downloads.modal.saveLocationChosen}: ${fileHandle.name}`
+                        : t.downloads.modal.selectSaveLocation}
+                    </span>
+                  </button>
+                )}
+
+                {request.source === 'manual' && mode === 'single' && (
+                  <>
+                    <input
+                      ref={fileInputRef}
+                      type="file"
+                      onChange={handleLocalFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => fileInputRef.current?.click()}
+                      className="flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                    >
+                      <Upload className="h-3.5 w-3.5 shrink-0" />
+                      <span className="truncate">
+                        {t.downloads.modal.selectLocalFile}
+                      </span>
+                    </button>
+                  </>
+                )}
+              </div>
+            ) : null}
           </div>
 
           <label className="flex cursor-pointer items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-700 dark:bg-slate-800/70 dark:text-slate-300">

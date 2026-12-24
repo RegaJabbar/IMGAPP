@@ -2,7 +2,6 @@ import type {
   DownloadFilterStatus,
   DownloadItem,
   DownloadSortBy,
-  FolderItem,
 } from '../types/app';
 import {validateExternalUrl} from './urlRules';
 
@@ -40,54 +39,6 @@ export function formatEta(seconds: number | null): string {
   return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
 }
 
-export function sanitizeFolderName(raw: string): string {
-  return raw
-    .replace(/[<>:"/\\|?*\x00-\x1F]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 40);
-}
-
-export function createCustomFolder(
-  name: string,
-  existingFolders: FolderItem[]
-): FolderItem | null {
-  const clean = sanitizeFolderName(name);
-  if (!clean) return null;
-
-  const duplicate = existingFolders.find(
-    (f) => f.name.toLowerCase() === clean.toLowerCase()
-  );
-  if (duplicate) return duplicate;
-
-  const slug = clean
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  const id = `custom_${slug || 'folder'}_${Date.now().toString(36)}`;
-
-  return {
-    id,
-    name: clean,
-    isBuiltIn: false,
-    createdAt: Date.now(),
-  };
-}
-
-export function suggestFolderForFilename(filename: string): string {
-  const lower = filename.toLowerCase();
-  if (/\.(apk|xapk|apks|obb|ipa|7z|zip|rar|iso|exe|msi)$/i.test(lower)) {
-    return 'games';
-  }
-  if (/\.(mp4|mkv|webm|avi|mov|mp3|wav|flac|aac|ogg|m4a|jpg|jpeg|png|webp)$/i.test(lower)) {
-    return 'media';
-  }
-  if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt)$/i.test(lower)) {
-    return 'documents';
-  }
-  return 'general';
-}
-
 export function parseBatchUrls(rawText: string): string[] {
   const lines = rawText
     .split(/[\r\n\s,]+/)
@@ -113,7 +64,6 @@ export function filterAndSortDownloads(
   items: DownloadItem[],
   options: {
     statusFilter: DownloadFilterStatus;
-    folderFilter: string; // 'all' or FolderItem.id
     searchQuery: string;
     sortBy: DownloadSortBy;
   }
@@ -121,10 +71,6 @@ export function filterAndSortDownloads(
   const query = options.searchQuery.trim().toLowerCase();
 
   const filtered = items.filter((item) => {
-    if (options.folderFilter !== 'all' && item.folder !== options.folderFilter) {
-      return false;
-    }
-
     if (options.statusFilter === 'active') {
       if (item.status !== 'downloading' && item.status !== 'queued') {
         return false;
@@ -146,7 +92,10 @@ export function filterAndSortDownloads(
     if (query) {
       const matchName = item.filename.toLowerCase().includes(query);
       const matchUrl = item.url.toLowerCase().includes(query);
-      if (!matchName && !matchUrl) {
+      const matchFolder = (item.deviceFolderName || '')
+        .toLowerCase()
+        .includes(query);
+      if (!matchName && !matchUrl && !matchFolder) {
         return false;
       }
     }

@@ -18,7 +18,6 @@ import {
   type GrabbedLink,
   type PendingDownloadRequest,
 } from './types/app';
-import {suggestFolderForFilename} from './utils/downloadLogic';
 import {loadPreferences, savePreferences} from './utils/downloadStore';
 
 export default function App() {
@@ -36,12 +35,15 @@ export default function App() {
 
   const {
     downloads,
-    allFolders,
     activeCount,
     totalSpeedBytesPerSec,
     storageStats,
+    isAndroidNative,
+    supportsPcDirectoryPicker,
+    supportsPcSaveFilePicker,
+    selectedDeviceFolder,
     linkedDirectory,
-    setLinkedDirectory,
+    chooseDeviceFolder,
     startDownload,
     startBatchDownloads,
     importLocalFile,
@@ -53,10 +55,6 @@ export default function App() {
     removeManyDownloads,
     clearCompleted,
     clearAll,
-    createFolder,
-    deleteCustomFolder,
-    moveToFolder,
-    moveManyToFolder,
     renameDownload,
     computeSha256,
     saveCompletedToDevice,
@@ -64,6 +62,7 @@ export default function App() {
   } = useDownloadManager(preferences);
 
   const t = translations[preferences.language];
+  const canChooseDeviceFolder = isAndroidNative || supportsPcDirectoryPicker;
 
   useEffect(() => {
     const root = document.documentElement;
@@ -105,12 +104,16 @@ export default function App() {
       sizeBytes?: number | null;
       fromContentDisposition?: boolean;
     }) => {
-      const suggestedFolder = suggestFolderForFilename(payload.filename);
-      if (preferences.askBeforeDownload) {
+      const mustPromptForFolder =
+        canChooseDeviceFolder && !selectedDeviceFolder && !linkedDirectory;
+
+      if (preferences.askBeforeDownload || mustPromptForFolder) {
         setPendingRequest({
           url: payload.url,
           filename: payload.filename,
-          folder: suggestedFolder,
+          deviceFolderName:
+            selectedDeviceFolder?.name || linkedDirectory?.name,
+          deviceFolderUri: selectedDeviceFolder?.uri,
           mimeType: payload.mimeType,
           sizeBytes: payload.sizeBytes,
           fromContentDisposition: payload.fromContentDisposition,
@@ -123,7 +126,8 @@ export default function App() {
       startDownload({
         url: payload.url,
         filename: payload.filename,
-        folder: suggestedFolder,
+        deviceFolderName: selectedDeviceFolder?.name || linkedDirectory?.name,
+        deviceFolderUri: selectedDeviceFolder?.uri,
         mimeType: payload.mimeType,
         totalBytes: payload.sizeBytes ?? null,
       });
@@ -133,10 +137,13 @@ export default function App() {
       }
     },
     [
+      canChooseDeviceFolder,
+      linkedDirectory,
       preferences.askBeforeDownload,
       preferences.autoOpenDownloads,
-      startDownload,
+      selectedDeviceFolder,
       showToast,
+      startDownload,
       t.browser.downloadLinkDetected,
     ]
   );
@@ -146,7 +153,6 @@ export default function App() {
       setPendingRequest({
         url: '',
         filename: '',
-        folder: 'games',
         source: 'manual',
         initialMode: 'grab',
         grabPageUrl: pageUrl,
@@ -160,7 +166,8 @@ export default function App() {
     (params: {
       url: string;
       filename: string;
-      folder: string;
+      deviceFolderName?: string;
+      deviceFolderUri?: string;
       totalBytes: number | null;
       mimeType?: string;
       acceptRanges?: boolean;
@@ -170,7 +177,8 @@ export default function App() {
       startDownload({
         url: params.url,
         filename: params.filename,
-        folder: params.folder,
+        deviceFolderName: params.deviceFolderName,
+        deviceFolderUri: params.deviceFolderUri,
         totalBytes: params.totalBytes,
         mimeType: params.mimeType,
         acceptRanges: params.acceptRanges,
@@ -196,10 +204,12 @@ export default function App() {
       items: Array<{
         url: string;
         filename?: string;
-        folder: string;
-      }>
+        deviceFolderName?: string;
+        deviceFolderUri?: string;
+      }>,
+      directoryHandle?: FileSystemDirectoryHandleLike | null
     ) => {
-      startBatchDownloads(items);
+      startBatchDownloads(items, directoryHandle);
       showToast(t.browser.downloadLinkDetected);
       if (preferences.autoOpenDownloads || activeTab === 'downloads') {
         setActiveTab('downloads');
@@ -218,7 +228,6 @@ export default function App() {
     setPendingRequest({
       url: '',
       filename: '',
-      folder: 'games',
       source: 'manual',
       initialMode: 'single',
     });
@@ -255,14 +264,16 @@ export default function App() {
         {activeTab === 'downloads' && (
           <DownloadsView
             downloads={downloads}
-            folders={allFolders}
             storageStats={storageStats}
             totalSpeedBytesPerSec={totalSpeedBytesPerSec}
+            selectedDeviceFolder={selectedDeviceFolder}
+            canChooseDeviceFolder={canChooseDeviceFolder}
             t={t}
             onAddNew={handleOpenManualDownloadModal}
             onScanPage={() =>
               handleScanPageLinks(homePageContext.url, homePageContext.links)
             }
+            onChooseDeviceFolder={chooseDeviceFolder}
             onPause={pauseDownload}
             onResume={resumeDownload}
             onPauseAll={pauseAll}
@@ -272,10 +283,6 @@ export default function App() {
             onSaveToDevice={saveCompletedToDevice}
             onShareFile={shareCompletedFile}
             onClearCompleted={clearCompleted}
-            onCreateFolder={createFolder}
-            onDeleteFolder={deleteCustomFolder}
-            onMoveToFolder={moveToFolder}
-            onMoveManyToFolder={moveManyToFolder}
             onRenameDownload={renameDownload}
             onComputeSha256={computeSha256}
           />
@@ -307,15 +314,17 @@ export default function App() {
       <DownloadPromptModal
         request={pendingRequest}
         askBeforeDownload={preferences.askBeforeDownload}
-        folders={allFolders}
+        isAndroidNative={isAndroidNative}
+        supportsPcDirectoryPicker={supportsPcDirectoryPicker}
+        supportsPcSaveFilePicker={supportsPcSaveFilePicker}
+        selectedDeviceFolder={selectedDeviceFolder}
         linkedDirectory={linkedDirectory}
         t={t}
         onClose={() => setPendingRequest(null)}
         onToggleAskNextTime={(val) =>
           updatePreferences({askBeforeDownload: val})
         }
-        onCreateFolder={createFolder}
-        onLinkDirectory={setLinkedDirectory}
+        onChooseDeviceFolder={chooseDeviceFolder}
         onConfirmDownload={handleConfirmDownload}
         onConfirmBatch={handleConfirmBatch}
         onImportLocalFile={importLocalFile}

@@ -125,6 +125,27 @@ export function isAllowedHomeSiteUrl(urlString: string): boolean {
   return check.url.hostname.toLowerCase() === ALLOWED_HOME_HOSTNAME;
 }
 
+export function buildHomeSiteSearchUrl(query: string): string {
+  const trimmed = query.trim();
+  if (!trimmed) {
+    return `https://${ALLOWED_HOME_HOSTNAME}/`;
+  }
+  return `https://${ALLOWED_HOME_HOSTNAME}/search?q=${encodeURIComponent(trimmed)}`;
+}
+
+export function extractHomeSearchQuery(urlString: string): string {
+  if (!isAllowedHomeSiteUrl(urlString)) return '';
+  try {
+    const parsed = new URL(urlString);
+    if (parsed.pathname === '/search' || parsed.pathname === '/search/') {
+      return parsed.searchParams.get('q')?.trim() || '';
+    }
+  } catch {
+    return '';
+  }
+  return '';
+}
+
 export function normalizeUserInputUrl(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return 'https://imgytb.blogspot.com/';

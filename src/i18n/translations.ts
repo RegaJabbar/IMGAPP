@@ -25,6 +25,9 @@ export interface Translations {
     scanPageFiles: string;
     downloadLinkDetected: string;
     restrictedSiteNotice: string;
+    searchPlaceholder: string;
+    searchSubmit: string;
+    clearSearch: string;
   };
   downloads: {
     title: string;
@@ -79,6 +82,9 @@ export interface Translations {
     newFolderPlaceholder: string;
     createFolderBtn: string;
     deleteFolderBtn: string;
+    chooseFolderBtn: string;
+    changeFolderBtn: string;
+    deviceFolderDefault: string;
     deviceFolderBtn: string;
     deviceFolderConnected: string;
     deviceFolderUnavailable: string;
@@ -123,6 +129,8 @@ export interface Translations {
       selectLocalFile: string;
       selectSaveLocation: string;
       saveLocationChosen: string;
+      noFolderChosen: string;
+      folderRequiredError: string;
       pickerBlockedHint: string;
       autoStartNote: string;
       askNextTimeLabel: string;
@@ -189,10 +197,13 @@ export const translations: Record<LanguageCode, Translations> = {
       scanPageFiles: 'Scan page for downloadable files',
       downloadLinkDetected: 'Download added to IMGW Downloads',
       restrictedSiteNotice: 'Home browsing stays inside imgytb.blogspot.com',
+      searchPlaceholder: 'Search this site...',
+      searchSubmit: 'Search site',
+      clearSearch: 'Clear search',
     },
     downloads: {
       title: 'Downloads',
-      subtitle: 'Simple file downloader saved to your Download folder',
+      subtitle: 'Choose a folder on your device storage before downloading',
       addDownload: 'New Download',
       scanPage: 'Scan Page',
       clearCompleted: 'Clear Completed',
@@ -239,15 +250,18 @@ export const translations: Record<LanguageCode, Translations> = {
       singleStreamBadge: 'Single-stream',
       storageUsedLabel: 'App storage used',
       storageCleanLabel: 'Storage clean (0 B)',
-      folderLabel: 'Folder',
+      folderLabel: 'Save Location',
       allFolders: 'All Folders',
       newFolderPlaceholder: 'New folder name...',
       createFolderBtn: 'Create Folder',
       deleteFolderBtn: 'Remove Folder',
-      deviceFolderBtn: 'Link Device Folder',
-      deviceFolderConnected: 'Linked folder',
+      chooseFolderBtn: 'Choose Folder',
+      changeFolderBtn: 'Change Folder',
+      deviceFolderDefault: 'Not selected',
+      deviceFolderBtn: 'Choose Device Folder',
+      deviceFolderConnected: 'Selected folder',
       deviceFolderUnavailable:
-        'Direct device folder picker requires standalone browser mode; files save inside your chosen IMGW folder and can be exported/shared to any phone folder.',
+        'Direct device folder picker requires standalone browser mode or the Android app.',
       details: 'Details',
       hideDetails: 'Hide',
       segmentsTitle: 'Parallel Segments',
@@ -287,16 +301,18 @@ export const translations: Record<LanguageCode, Translations> = {
         grabDownloadSelected: 'Download Selected',
         filenameLabel: 'File Name',
         filenamePlaceholder: 'Enter file name...',
-        folderLabel: 'Select Destination Folder',
+        folderLabel: 'Device Storage Save Folder',
         threadsLabel: 'Download Threads (Speed Boost)',
         sizeDetected: 'Size',
         checkingFile: 'Checking file & range support...',
         selectLocalFile: 'Import Device File',
-        selectSaveLocation: 'Pick Device Save Location',
+        selectSaveLocation: 'Pick Exact Save File',
         saveLocationChosen: 'Device file selected',
+        noFolderChosen: 'Choose a folder on your device before downloading',
+        folderRequiredError: 'Please choose a folder on your device storage first.',
         pickerBlockedHint:
-          'Completed files save directly to your Android Download folder.',
-        autoStartNote: 'Supports pause/resume and permanent deletion from app storage.',
+          'Files will save to your browser Downloads folder.',
+        autoStartNote: 'Supports pause/resume and permanent deletion from device storage.',
         askNextTimeLabel: 'Ask for folder and filename before starting downloads',
         startDownload: 'Start Download',
         startBatchDownload: 'Queue All Downloads',
@@ -363,10 +379,13 @@ export const translations: Record<LanguageCode, Translations> = {
       scanPageFiles: 'پشکنینی پەڕە بۆ فایلە داگرتنەکان',
       downloadLinkDetected: 'داگرتن زیادکرا بۆ بەشی داگرتنەکانی IMGW',
       restrictedSiteNotice: 'گەڕانی سەرەکی تەنها لە ناو imgytb.blogspot.com دەمێنێتەوە',
+      searchPlaceholder: 'گەڕان لەم ماڵپەڕە...',
+      searchSubmit: 'گەڕان لە ماڵپەڕ',
+      clearSearch: 'سڕینەوەی گەڕان',
     },
     downloads: {
       title: 'داگرتنەکان',
-      subtitle: 'داگرتنکاری سادە — فایلەکان لە فۆڵدەری Download پاشەکەوت دەکرێن',
+      subtitle: 'پێش داگرتن فۆڵدەرێک لە بیرگەی ئامێرەکەت هەڵبژێرە',
       addDownload: 'داگرتنی نوێ',
       scanPage: 'پشکنینی پەڕە',
       clearCompleted: 'سڕینەوەی تەواوبووەکان',
@@ -413,15 +432,18 @@ export const translations: Record<LanguageCode, Translations> = {
       singleStreamBadge: 'یەک-تەوژم',
       storageUsedLabel: 'بیرگەی بەکارهاتوو',
       storageCleanLabel: 'بیرگە پاکە (0 B)',
-      folderLabel: 'فۆڵدەر',
+      folderLabel: 'شوێنی پاشەکەوتکردن',
       allFolders: 'هەموو فۆڵدەرەکان',
       newFolderPlaceholder: 'ناوی فۆڵدەری نوێ...',
       createFolderBtn: 'دروستکردنی فۆڵدەر',
       deleteFolderBtn: 'لابردنی فۆڵدەر',
-      deviceFolderBtn: 'بەستنەوەی فۆڵدەری ئامێر',
-      deviceFolderConnected: 'فۆڵدەری بەستراو',
+      chooseFolderBtn: 'هەڵبژاردنی فۆڵدەر',
+      changeFolderBtn: 'گۆڕینی فۆڵدەر',
+      deviceFolderDefault: 'دیاری نەکراوە',
+      deviceFolderBtn: 'هەڵبژاردنی فۆڵدەری ئامێر',
+      deviceFolderConnected: 'فۆڵدەری هەڵبژێردراو',
       deviceFolderUnavailable:
-        'هەڵبژاردنی ڕاستەوخۆی فۆڵدەری ئامێر تەنها لە دۆخی سەربەخۆدا کاردەکات؛ فایلەکان لە فۆڵدەری دیاریکراوی IMGW پاشەکەوت دەبن و دەتوانیت بیگوازیتەوە بۆ ئامێر.',
+        'هەڵبژاردنی ڕاستەوخۆی فۆڵدەری ئامێر تەنها لە دۆخی سەربەخۆ یان ئەپی ئەندرۆیددا کاردەکات.',
       details: 'وردەکاری',
       hideDetails: 'شاردنەوە',
       segmentsTitle: 'بەشە هاوکاتەکان',
@@ -461,15 +483,17 @@ export const translations: Record<LanguageCode, Translations> = {
         grabDownloadSelected: 'داگرتنی دیاریکراوەکان',
         filenameLabel: 'ناوی فایل',
         filenamePlaceholder: 'ناوی فایل بنووسە...',
-        folderLabel: 'هەڵبژاردنی فۆڵدەر',
+        folderLabel: 'فۆڵدەری پاشەکەوتکردن لە بیرگەی ئامێر',
         threadsLabel: 'ژمارەی بەشەکان (خێراتر)',
         sizeDetected: 'قەبارە',
         checkingFile: 'پشکنینی فایل و بەردەوامبوون...',
         selectLocalFile: 'هاوردەکردن لە ئامێرەوە',
-        selectSaveLocation: 'شوێنی پاشەکەوتکردن لە ئامێر',
+        selectSaveLocation: 'دیاریکردنی شوێنی فایل',
         saveLocationChosen: 'شوێنی فایل دیاریکرا',
+        noFolderChosen: 'پێش داگرتن فۆڵدەرێک لە بیرگەی ئامێر هەڵبژێرە',
+        folderRequiredError: 'تکایە سەرەتا فۆڵدەرێک لە بیرگەی ئامێرەکەت هەڵبژێرە.',
         pickerBlockedHint:
-          'فایلە تەواوبووەکان ڕاستەوخۆ لە فۆڵدەری Download ی ئەندرۆید پاشەکەوت دەکرێن.',
+          'فایلەکان لە فۆڵدەری Downloads ی وێبگەڕەکە پاشەکەوت دەکرێن.',
         autoStartNote: 'پشتگیری وەستاندن/بەردەوامبوون و سڕینەوەی هەمیشەیی دەکات.',
         askNextTimeLabel: 'پێش دەستپێکردن فۆڵدەر و ناو بپرسە',
         startDownload: 'دەستپێکردنی داگرتن',

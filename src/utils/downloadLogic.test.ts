@@ -1,13 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import type {DownloadItem, FolderItem} from '../types/app';
+import type {DownloadItem} from '../types/app';
 import {
   calculateEtaSeconds,
-  createCustomFolder,
   filterAndSortDownloads,
   formatEta,
   parseBatchUrls,
-  suggestFolderForFilename,
 } from './downloadLogic';
 
 test('calculateEtaSeconds and formatEta compute readable ETA', () => {
@@ -16,20 +14,6 @@ test('calculateEtaSeconds and formatEta compute readable ETA', () => {
   assert.equal(formatEta(45), '45s');
   assert.equal(formatEta(125), '2m 5s');
   assert.equal(formatEta(3660), '1h 1m');
-});
-
-test('createCustomFolder creates unique folder items and reuses duplicates', () => {
-  const existing: FolderItem[] = [
-    {id: 'games', name: 'Games & APKs', isBuiltIn: true, createdAt: 0},
-  ];
-  const created = createCustomFolder('PS2 ROMs', existing);
-  assert.ok(created);
-  assert.equal(created.name, 'PS2 ROMs');
-  assert.equal(created.isBuiltIn, false);
-  assert.ok(created.id.startsWith('custom_ps2-roms_'));
-
-  const dup = createCustomFolder('  games & apks  ', existing);
-  assert.equal(dup?.id, 'games');
 });
 
 test('parseBatchUrls filters invalid URLs and deduplicates valid ones', () => {
@@ -46,20 +30,13 @@ test('parseBatchUrls filters invalid URLs and deduplicates valid ones', () => {
   ]);
 });
 
-test('suggestFolderForFilename matches APK, media, and document extensions', () => {
-  assert.equal(suggestFolderForFilename('COD-BO3.apk'), 'games');
-  assert.equal(suggestFolderForFilename('gameplay.mp4'), 'media');
-  assert.equal(suggestFolderForFilename('manual.pdf'), 'documents');
-  assert.equal(suggestFolderForFilename('data.bin'), 'general');
-});
-
-test('filterAndSortDownloads filters by folder, status, search and sorts accurately', () => {
+test('filterAndSortDownloads filters by status and search (including device folder) and sorts accurately', () => {
   const items: DownloadItem[] = [
     {
       id: '1',
       url: 'https://a.com/z.apk',
       filename: 'z-game.apk',
-      folder: 'games',
+      deviceFolderName: 'Games',
       mimeType: 'application/vnd.android.package-archive',
       status: 'completed',
       downloadedBytes: 500,
@@ -77,7 +54,7 @@ test('filterAndSortDownloads filters by folder, status, search and sorts accurat
       id: '2',
       url: 'https://a.com/a.mp4',
       filename: 'alpha-clip.mp4',
-      folder: 'media',
+      deviceFolderName: 'Movies',
       mimeType: 'video/mp4',
       status: 'paused',
       downloadedBytes: 200,
@@ -96,7 +73,6 @@ test('filterAndSortDownloads filters by folder, status, search and sorts accurat
   assert.equal(
     filterAndSortDownloads(items, {
       statusFilter: 'paused',
-      folderFilter: 'all',
       searchQuery: '',
       sortBy: 'newest',
     }).length,
@@ -105,7 +81,6 @@ test('filterAndSortDownloads filters by folder, status, search and sorts accurat
 
   const bySize = filterAndSortDownloads(items, {
     statusFilter: 'all',
-    folderFilter: 'all',
     searchQuery: '',
     sortBy: 'size',
   });
@@ -113,10 +88,17 @@ test('filterAndSortDownloads filters by folder, status, search and sorts accurat
 
   const byName = filterAndSortDownloads(items, {
     statusFilter: 'all',
-    folderFilter: 'all',
     searchQuery: 'alpha',
     sortBy: 'name',
   });
   assert.equal(byName.length, 1);
   assert.equal(byName[0].id, '2');
+
+  const byFolder = filterAndSortDownloads(items, {
+    statusFilter: 'all',
+    searchQuery: 'games',
+    sortBy: 'newest',
+  });
+  assert.equal(byFolder.length, 1);
+  assert.equal(byFolder[0].id, '1');
 });

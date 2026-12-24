@@ -5,7 +5,9 @@ import {
   Lock,
   RotateCw,
   ScanSearch,
+  Search,
   WifiOff,
+  X,
 } from 'lucide-react';
 import {
   useCallback,
@@ -13,12 +15,15 @@ import {
   useMemo,
   useRef,
   useState,
+  type FormEvent,
 } from 'react';
 import type {Translations} from '../i18n/translations';
 import {useOnlineStatus} from '../hooks/useOnlineStatus';
 import {BUILTIN_HOMEPAGE_URL, type GrabbedLink} from '../types/app';
 import {
+  buildHomeSiteSearchUrl,
   extractFilenameFromUrl,
+  extractHomeSearchQuery,
   isAllowedHomeSiteUrl,
 } from '../utils/urlRules';
 
@@ -54,6 +59,7 @@ export function HomeBrowser({
     index: 0,
   });
   const [pageTitle, setPageTitle] = useState('iMobile Gaming');
+  const [searchQuery, setSearchQuery] = useState('');
   const [detectedLinks, setDetectedLinks] = useState<GrabbedLink[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
@@ -64,6 +70,10 @@ export function HomeBrowser({
 
   const currentUrl =
     navState.history[navState.index] || BUILTIN_HOMEPAGE_URL;
+
+  useEffect(() => {
+    setSearchQuery(extractHomeSearchQuery(currentUrl));
+  }, [currentUrl]);
 
   const proxiedSrc = useMemo(() => {
     const separator = reloadNonce > 0 ? `&_r=${reloadNonce}` : '';
@@ -208,9 +218,27 @@ export function HomeBrowser({
   };
 
   const handleGoHome = () => {
+    setSearchQuery('');
     if (currentUrl === BUILTIN_HOMEPAGE_URL) {
       handleReload();
     } else {
+      navigateTo(BUILTIN_HOMEPAGE_URL);
+    }
+  };
+
+  const handleSearchSubmit = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    const targetUrl = buildHomeSiteSearchUrl(searchQuery);
+    if (targetUrl === currentUrl) {
+      handleReload();
+    } else {
+      navigateTo(targetUrl);
+    }
+  };
+
+  const handleClearSearch = () => {
+    setSearchQuery('');
+    if (extractHomeSearchQuery(currentUrl)) {
       navigateTo(BUILTIN_HOMEPAGE_URL);
     }
   };
@@ -222,23 +250,23 @@ export function HomeBrowser({
         isVisible ? 'flex' : 'hidden'
       } min-h-0 flex-1 w-full flex-col bg-white dark:bg-slate-950`}
     >
-      {/* Compact sticky browser toolbar (52px height) */}
-      <header className="sticky top-0 z-30 flex h-[52px] shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white/95 px-2 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:gap-2 sm:px-4">
-        <div className="flex shrink-0 items-center gap-1">
+      {/* Compact sticky browser toolbar (56px height) */}
+      <header className="sticky top-0 z-30 flex h-[56px] shrink-0 items-center gap-1 border-b border-slate-200 bg-white/95 px-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:gap-2 sm:px-4">
+        <div className="flex shrink-0 items-center gap-0.5 sm:gap-1">
           <img
             src="/assets/aistudio/v95hJh1T_400x400_965b72b6.jpg"
             alt="IMGW icon"
             referrerPolicy="no-referrer"
-            className="h-8 w-8 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+            className="h-7 w-7 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 sm:h-8 sm:w-8"
           />
           <button
             type="button"
             onClick={handleBack}
             disabled={!canGoBack}
             aria-label={t.browser.back}
-            className="flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]"
           >
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
           </button>
           <button
             type="button"
@@ -247,24 +275,49 @@ export function HomeBrowser({
             aria-label={t.browser.forward}
             className="hidden min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 sm:flex dark:text-slate-300 dark:hover:bg-slate-800"
           >
-            <ArrowRight className="h-4 w-4" />
+            <ArrowRight className="h-4 w-4 rtl:rotate-180" />
           </button>
         </div>
 
-        <div className="flex min-w-0 flex-1 items-center px-1">
-          <div className="min-w-0 flex-1">
-            <p className="truncate text-sm font-semibold leading-tight text-slate-900 dark:text-slate-100">
-              {pageTitle || 'iMobile Gaming'}
-            </p>
-            <div
-              dir="ltr"
-              className="flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400"
+        <form
+          onSubmit={handleSearchSubmit}
+          role="search"
+          className="mx-auto flex min-w-0 flex-1 items-center sm:max-w-xl"
+        >
+          <div className="flex h-[38px] w-full min-w-0 items-center rounded-xl border border-slate-200 bg-slate-100/90 ps-1.5 pe-1 transition-colors focus-within:border-sky-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-800/90 dark:focus-within:border-sky-400 dark:focus-within:bg-slate-900">
+            <button
+              type="submit"
+              aria-label={t.browser.searchSubmit}
+              title={t.browser.searchSubmit}
+              className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-sky-600 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-sky-400"
             >
-              <Lock className="h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" />
-              <span className="truncate">imgytb.blogspot.com</span>
-            </div>
+              <Search className="h-3.5 w-3.5" />
+            </button>
+            <input
+              type="search"
+              value={searchQuery}
+              onChange={(event) => setSearchQuery(event.target.value)}
+              enterKeyHint="search"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder={t.browser.searchPlaceholder}
+              aria-label={t.browser.searchPlaceholder}
+              data-testid="home-site-search-input"
+              className="min-w-0 flex-1 bg-transparent px-1.5 text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={handleClearSearch}
+                aria-label={t.browser.clearSearch}
+                className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            )}
           </div>
-        </div>
+        </form>
 
         <div className="flex shrink-0 items-center gap-0.5">
           <button
@@ -272,11 +325,11 @@ export function HomeBrowser({
             onClick={() => onScanPageLinks(currentUrl, detectedLinks)}
             aria-label={t.browser.scanPageFiles}
             title={t.browser.scanPageFiles}
-            className="relative flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="relative flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]"
           >
             <ScanSearch className="h-4 w-4" />
             {detectedLinks.length > 0 && (
-              <span className="absolute top-1 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-sky-600 px-1 text-[9px] font-bold text-white">
+              <span className="absolute top-1 end-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-sky-600 px-1 text-[9px] font-bold text-white">
                 {detectedLinks.length > 9 ? '9+' : detectedLinks.length}
               </span>
             )}
@@ -285,7 +338,7 @@ export function HomeBrowser({
             type="button"
             onClick={handleReload}
             aria-label={t.browser.reload}
-            className="flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]"
           >
             <RotateCw
               className={`h-4 w-4 ${isLoading ? 'animate-spin text-sky-600 dark:text-sky-400' : ''}`}
@@ -295,7 +348,7 @@ export function HomeBrowser({
             type="button"
             onClick={handleGoHome}
             aria-label={t.browser.goHome}
-            className="flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]"
           >
             <Home className="h-4 w-4" />
           </button>

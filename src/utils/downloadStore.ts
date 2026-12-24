@@ -2,12 +2,10 @@ import {
   DEFAULT_PREFERENCES,
   type AppPreferences,
   type DownloadItem,
-  type FolderItem,
 } from '../types/app';
 
 const PREFS_KEY = 'imgw_preferences_v1';
 const DOWNLOADS_META_KEY = 'imgw_downloads_meta_v1';
-const FOLDERS_KEY = 'imgw_folders_v1';
 const DB_NAME = 'imgw_files_db';
 const DB_VERSION = 2;
 const BLOBS_STORE = 'blobs';
@@ -67,37 +65,6 @@ export function savePreferences(prefs: AppPreferences): void {
   }
 }
 
-export function loadCustomFolders(): FolderItem[] {
-  try {
-    const raw = localStorage.getItem(FOLDERS_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw) as FolderItem[];
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(
-      (f) =>
-        f &&
-        typeof f.id === 'string' &&
-        typeof f.name === 'string' &&
-        !f.isBuiltIn
-    );
-  } catch {
-    return [];
-  }
-}
-
-export function saveCustomFolders(folders: FolderItem[]): void {
-  try {
-    const customOnly = folders.filter((f) => !f.isBuiltIn);
-    if (customOnly.length === 0) {
-      localStorage.removeItem(FOLDERS_KEY);
-    } else {
-      localStorage.setItem(FOLDERS_KEY, JSON.stringify(customOnly));
-    }
-  } catch {
-    // ignore
-  }
-}
-
 export function loadDownloadsMetadata(): DownloadItem[] {
   try {
     const raw = localStorage.getItem(DOWNLOADS_META_KEY);
@@ -109,8 +76,10 @@ export function loadDownloadsMetadata(): DownloadItem[] {
         id: item.id,
         url: item.url,
         filename: item.filename,
-        folder: item.folder,
         deviceFolderName: item.deviceFolderName,
+        deviceFolderUri: item.deviceFolderUri,
+        documentUri: item.documentUri,
+        isNativeAndroid: Boolean(item.isNativeAndroid),
         mimeType: item.mimeType,
         status: item.status,
         downloadedBytes: item.downloadedBytes || 0,

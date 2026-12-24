@@ -1,4 +1,4 @@
-import type {BuiltInFolderId, LanguageCode} from '../i18n/translations';
+import type {LanguageCode} from '../i18n/translations';
 
 export type AppTab = 'home' | 'downloads' | 'settings';
 
@@ -19,19 +19,19 @@ export type DownloadFilterStatus =
   | 'completed'
   | 'failed';
 
-export interface FolderItem {
-  id: string;
+export interface SelectedDeviceFolder {
+  uri: string;
   name: string;
-  isBuiltIn: boolean;
-  createdAt: number;
 }
 
 export interface DownloadItem {
   id: string;
   url: string;
   filename: string;
-  folder: string;
   deviceFolderName?: string;
+  deviceFolderUri?: string;
+  documentUri?: string;
+  isNativeAndroid?: boolean;
   mimeType: string;
   status: DownloadStatus;
   downloadedBytes: number;
@@ -57,7 +57,8 @@ export interface GrabbedLink {
 export interface PendingDownloadRequest {
   url: string;
   filename: string;
-  folder: string;
+  deviceFolderName?: string;
+  deviceFolderUri?: string;
   mimeType?: string;
   sizeBytes?: number | null;
   acceptRanges?: boolean;
@@ -77,13 +78,6 @@ export interface AppPreferences {
 }
 
 export const BUILTIN_HOMEPAGE_URL = 'https://imgytb.blogspot.com/';
-
-export const BUILTIN_FOLDER_IDS: BuiltInFolderId[] = [
-  'games',
-  'media',
-  'documents',
-  'general',
-];
 
 export const DEFAULT_PREFERENCES: AppPreferences = {
   theme: 'light',

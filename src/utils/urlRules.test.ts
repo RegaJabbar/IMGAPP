@@ -1,8 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  buildHomeSiteSearchUrl,
   calculateProgressPercent,
   extractFilenameFromUrl,
+  extractHomeSearchQuery,
   formatBytes,
   isAllowedHomeSiteUrl,
   isLikelyDownloadUrl,
@@ -116,4 +118,33 @@ test('formatBytes and calculateProgressPercent compute expected values', () => {
   assert.equal(calculateProgressPercent(50, 200), 25);
   assert.equal(calculateProgressPercent(250, 200), 100);
   assert.equal(calculateProgressPercent(50, null), 0);
+});
+
+test('buildHomeSiteSearchUrl and extractHomeSearchQuery stay locked to imgytb.blogspot.com', () => {
+  assert.equal(buildHomeSiteSearchUrl(''), 'https://imgytb.blogspot.com/');
+  assert.equal(buildHomeSiteSearchUrl('   '), 'https://imgytb.blogspot.com/');
+  assert.equal(
+    buildHomeSiteSearchUrl('GTA V Mobile'),
+    'https://imgytb.blogspot.com/search?q=GTA%20V%20Mobile'
+  );
+  assert.equal(
+    buildHomeSiteSearchUrl('https://google.com/'),
+    'https://imgytb.blogspot.com/search?q=https%3A%2F%2Fgoogle.com%2F'
+  );
+  assert.equal(
+    isAllowedHomeSiteUrl(buildHomeSiteSearchUrl('Prince of Persia & Co')),
+    true
+  );
+  assert.equal(
+    extractHomeSearchQuery('https://imgytb.blogspot.com/search?q=GTA%20V'),
+    'GTA V'
+  );
+  assert.equal(
+    extractHomeSearchQuery('https://imgytb.blogspot.com/2026/11/post.html'),
+    ''
+  );
+  assert.equal(
+    extractHomeSearchQuery('https://google.com/search?q=GTA'),
+    ''
+  );
 });

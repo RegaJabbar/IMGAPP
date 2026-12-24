@@ -11770,36 +11770,6 @@ var FolderOpen = createLucideIcon("folder-open", [["path", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
-var FolderPlus = createLucideIcon("folder-plus", [
-	["path", {
-		d: "M12 10v6",
-		key: "1bos4e"
-	}],
-	["path", {
-		d: "M9 13h6",
-		key: "1uhe8q"
-	}],
-	["path", {
-		d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
-		key: "1kt360"
-	}]
-]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var Folder = createLucideIcon("folder", [["path", {
-	d: "M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z",
-	key: "1kt360"
-}]]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
 var HardDrive = createLucideIcon("hard-drive", [
 	["line", {
 		x1: "22",
@@ -11913,38 +11883,6 @@ var Link2 = createLucideIcon("link-2", [
 		y1: "12",
 		y2: "12",
 		key: "1jonct"
-	}]
-]);
-/**
-* @license lucide-react v0.546.0 - ISC
-*
-* This source code is licensed under the ISC license.
-* See the LICENSE file in the root directory of this source tree.
-*/
-var List = createLucideIcon("list", [
-	["path", {
-		d: "M3 5h.01",
-		key: "18ugdj"
-	}],
-	["path", {
-		d: "M3 12h.01",
-		key: "nlz23k"
-	}],
-	["path", {
-		d: "M3 19h.01",
-		key: "noohij"
-	}],
-	["path", {
-		d: "M8 5h13",
-		key: "1pao27"
-	}],
-	["path", {
-		d: "M8 12h13",
-		key: "1za7za"
-	}],
-	["path", {
-		d: "M8 19h13",
-		key: "m83p4d"
 	}]
 ]);
 /**
@@ -12565,6 +12503,21 @@ function isAllowedHomeSiteUrl(urlString) {
 	if (!check.valid) return false;
 	return check.url.hostname.toLowerCase() === ALLOWED_HOME_HOSTNAME;
 }
+function buildHomeSiteSearchUrl(query) {
+	const trimmed = query.trim();
+	if (!trimmed) return `https://${ALLOWED_HOME_HOSTNAME}/`;
+	return `https://${ALLOWED_HOME_HOSTNAME}/search?q=${encodeURIComponent(trimmed)}`;
+}
+function extractHomeSearchQuery(urlString) {
+	if (!isAllowedHomeSiteUrl(urlString)) return "";
+	try {
+		const parsed = new URL(urlString);
+		if (parsed.pathname === "/search" || parsed.pathname === "/search/") return parsed.searchParams.get("q")?.trim() || "";
+	} catch {
+		return "";
+	}
+	return "";
+}
 function hasDownloadExtension(segment) {
 	const lower = segment.toLowerCase();
 	for (const ext of DOWNLOAD_EXTENSIONS) if (lower.endsWith(ext)) return true;
@@ -12644,28 +12597,6 @@ function formatEta(seconds) {
 	const remMins = mins % 60;
 	return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`;
 }
-function sanitizeFolderName(raw) {
-	return raw.replace(/[<>:"/\\|?*\x00-\x1F]/g, "").replace(/\s+/g, " ").trim().slice(0, 40);
-}
-function createCustomFolder(name, existingFolders) {
-	const clean = sanitizeFolderName(name);
-	if (!clean) return null;
-	const duplicate = existingFolders.find((f) => f.name.toLowerCase() === clean.toLowerCase());
-	if (duplicate) return duplicate;
-	return {
-		id: `custom_${clean.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "folder"}_${Date.now().toString(36)}`,
-		name: clean,
-		isBuiltIn: false,
-		createdAt: Date.now()
-	};
-}
-function suggestFolderForFilename(filename) {
-	const lower = filename.toLowerCase();
-	if (/\.(apk|xapk|apks|obb|ipa|7z|zip|rar|iso|exe|msi)$/i.test(lower)) return "games";
-	if (/\.(mp4|mkv|webm|avi|mov|mp3|wav|flac|aac|ogg|m4a|jpg|jpeg|png|webp)$/i.test(lower)) return "media";
-	if (/\.(pdf|doc|docx|xls|xlsx|ppt|pptx|csv|txt)$/i.test(lower)) return "documents";
-	return "general";
-}
 function parseBatchUrls(rawText) {
 	const lines = rawText.split(/[\r\n\s,]+/).map((s) => s.trim()).filter(Boolean);
 	const seen = /* @__PURE__ */ new Set();
@@ -12685,7 +12616,6 @@ function parseBatchUrls(rawText) {
 function filterAndSortDownloads(items, options) {
 	const query = options.searchQuery.trim().toLowerCase();
 	return [...items.filter((item) => {
-		if (options.folderFilter !== "all" && item.folder !== options.folderFilter) return false;
 		if (options.statusFilter === "active") {
 			if (item.status !== "downloading" && item.status !== "queued") return false;
 		} else if (options.statusFilter === "paused") {
@@ -12698,7 +12628,8 @@ function filterAndSortDownloads(items, options) {
 		if (query) {
 			const matchName = item.filename.toLowerCase().includes(query);
 			const matchUrl = item.url.toLowerCase().includes(query);
-			if (!matchName && !matchUrl) return false;
+			const matchFolder = (item.deviceFolderName || "").toLowerCase().includes(query);
+			if (!matchName && !matchUrl && !matchFolder) return false;
 		}
 		return true;
 	})].sort((a, b) => {
@@ -12714,12 +12645,10 @@ function filterAndSortDownloads(items, options) {
 	});
 }
 // src/components/DownloadPromptModal.tsx
-function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirectory, t, onClose, onToggleAskNextTime, onCreateFolder, onLinkDirectory, onConfirmDownload, onConfirmBatch, onImportLocalFile }) {
+function DownloadPromptModal({ request, askBeforeDownload, isAndroidNative, supportsPcDirectoryPicker, supportsPcSaveFilePicker, selectedDeviceFolder, linkedDirectory, t, onClose, onToggleAskNextTime, onChooseDeviceFolder, onConfirmDownload, onConfirmBatch, onImportLocalFile }) {
 	const [mode, setMode] = (0, import_react.useState)("single");
 	const [url, setUrl] = (0, import_react.useState)("");
 	const [filename, setFilename] = (0, import_react.useState)("");
-	const [selectedFolder, setSelectedFolder] = (0, import_react.useState)("games");
-	const [userTouchedFolder, setUserTouchedFolder] = (0, import_react.useState)(false);
 	const [userTouchedFilename, setUserTouchedFilename] = (0, import_react.useState)(false);
 	const [detectedSize, setDetectedSize] = (0, import_react.useState)(null);
 	const [detectedMime, setDetectedMime] = (0, import_react.useState)("application/octet-stream");
@@ -12727,9 +12656,8 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 	const [isProbing, setIsProbing] = (0, import_react.useState)(false);
 	const [isHtmlWarning, setIsHtmlWarning] = (0, import_react.useState)(false);
 	const [urlError, setUrlError] = (0, import_react.useState)("");
+	const [folderError, setFolderError] = (0, import_react.useState)("");
 	const [fileHandle, setFileHandle] = (0, import_react.useState)(null);
-	const [showNewFolderInput, setShowNewFolderInput] = (0, import_react.useState)(false);
-	const [newFolderName, setNewFolderName] = (0, import_react.useState)("");
 	const [batchText, setBatchText] = (0, import_react.useState)("");
 	const [grabUrl, setGrabUrl] = (0, import_react.useState)("");
 	const [grabbedLinks, setGrabbedLinks] = (0, import_react.useState)([]);
@@ -12737,26 +12665,23 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 	const [isScanning, setIsScanning] = (0, import_react.useState)(false);
 	const [scanDone, setScanDone] = (0, import_react.useState)(false);
 	const fileInputRef = (0, import_react.useRef)(null);
-	const isTopLevelWindow = typeof window !== "undefined" && window.self === window.top;
-	const supportsSaveFilePicker = isTopLevelWindow && typeof window.showSaveFilePicker === "function";
-	const supportsDirPicker = isTopLevelWindow && typeof window.showDirectoryPicker === "function";
+	const canPickDeviceFolder = isAndroidNative || supportsPcDirectoryPicker;
+	const chosenFolderLabel = fileHandle?.name || selectedDeviceFolder?.name || linkedDirectory?.name || "";
+	const hasChosenFolder = Boolean(fileHandle || selectedDeviceFolder || linkedDirectory);
 	(0, import_react.useEffect)(() => {
 		if (!request) return;
 		setMode(request.initialMode ?? "single");
 		setUrl(request.url);
 		const initialName = request.filename || (request.url ? extractFilenameFromUrl(request.url) : "");
 		setFilename(initialName);
-		setSelectedFolder(request.folder || (initialName ? suggestFolderForFilename(initialName) : "games"));
-		setUserTouchedFolder(false);
 		setUserTouchedFilename(false);
 		setDetectedSize(request.sizeBytes ?? null);
 		setDetectedMime(request.mimeType || "application/octet-stream");
 		setAcceptRanges(Boolean(request.acceptRanges));
 		setIsHtmlWarning(false);
 		setUrlError("");
+		setFolderError("");
 		setFileHandle(null);
-		setShowNewFolderInput(false);
-		setNewFolderName("");
 		setBatchText("");
 		setGrabUrl(request.grabPageUrl || "https://imgytb.blogspot.com/");
 		const initialGrab = request.detectedLinks || [];
@@ -12764,6 +12689,9 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 		setSelectedGrabUrls(new Set(initialGrab.map((l) => l.url)));
 		setScanDone(initialGrab.length > 0);
 	}, [request]);
+	(0, import_react.useEffect)(() => {
+		if (hasChosenFolder && folderError) setFolderError("");
+	}, [folderError, hasChosenFolder]);
 	(0, import_react.useEffect)(() => {
 		if (!request || mode !== "single" || !url.trim()) return;
 		const validation = validateExternalUrl(url);
@@ -12783,10 +12711,7 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 				} else if (typeof data.sizeBytes === "number") setDetectedSize(data.sizeBytes);
 				if (data.contentType) setDetectedMime(data.contentType);
 				setAcceptRanges(Boolean(data.acceptRanges));
-				if (data.filename && !userTouchedFilename && (data.fromContentDisposition || !request.fromContentDisposition || request.source === "manual")) {
-					setFilename(data.filename);
-					if (!userTouchedFolder) setSelectedFolder(suggestFolderForFilename(data.filename));
-				}
+				if (data.filename && !userTouchedFilename && (data.fromContentDisposition || !request.fromContentDisposition || request.source === "manual")) setFilename(data.filename);
 			} catch {} finally {
 				if (!cancelled) setIsProbing(false);
 			}
@@ -12799,48 +12724,31 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 		mode,
 		request,
 		url,
-		userTouchedFilename,
-		userTouchedFolder
+		userTouchedFilename
 	]);
 	const parsedBatchUrls = (0, import_react.useMemo)(() => parseBatchUrls(batchText), [batchText]);
 	if (!request) return null;
-	const resolveFolderDisplayName = (folder) => {
-		if (folder.isBuiltIn) {
-			const builtInKey = folder.id;
-			return t.downloads.folders[builtInKey] ?? folder.name;
-		}
-		return folder.name;
+	const handleChooseFolder = async () => {
+		setFolderError("");
+		setFileHandle(null);
+		await onChooseDeviceFolder();
 	};
-	const handleChooseSaveLocation = async () => {
-		if (!supportsSaveFilePicker) return;
+	const handleChooseSaveFile = async () => {
+		if (!supportsPcSaveFilePicker) return;
 		try {
 			const handle = await (0, window.showSaveFilePicker)({ suggestedName: sanitizeFilename(filename || extractFilenameFromUrl(url)) });
 			setFileHandle(handle);
+			setFolderError("");
 			if (handle.name) {
 				setFilename(handle.name);
 				setUserTouchedFilename(true);
 			}
 		} catch {}
 	};
-	const handlePickDeviceDirectory = async () => {
-		if (!supportsDirPicker) return;
-		try {
-			onLinkDirectory(await (0, window.showDirectoryPicker)());
-		} catch {}
-	};
-	const handleCreateNewFolder = () => {
-		const created = onCreateFolder(newFolderName);
-		if (created) {
-			setSelectedFolder(created.id);
-			setUserTouchedFolder(true);
-			setNewFolderName("");
-			setShowNewFolderInput(false);
-		}
-	};
 	const handleLocalFileChange = (e) => {
 		const file = e.target.files?.[0];
 		if (!file) return;
-		onImportLocalFile(file, selectedFolder, file.name);
+		onImportLocalFile(file, file.name);
 		onClose();
 	};
 	const handleScanPage = async () => {
@@ -12874,6 +12782,10 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 	};
 	const handleSubmit = (e) => {
 		e.preventDefault();
+		if (canPickDeviceFolder && !hasChosenFolder) {
+			setFolderError(t.downloads.modal.folderRequiredError);
+			return;
+		}
 		if (mode === "batch") {
 			if (parsedBatchUrls.length === 0) {
 				setUrlError(t.downloads.modal.invalidUrl);
@@ -12882,8 +12794,9 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 			onConfirmBatch(parsedBatchUrls.map((link) => ({
 				url: link,
 				filename: extractFilenameFromUrl(link),
-				folder: selectedFolder
-			})));
+				deviceFolderName: selectedDeviceFolder?.name || linkedDirectory?.name,
+				deviceFolderUri: selectedDeviceFolder?.uri
+			})), linkedDirectory);
 			onClose();
 			return;
 		}
@@ -12893,8 +12806,9 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 			onConfirmBatch(chosen.map((l) => ({
 				url: l.url,
 				filename: l.filename,
-				folder: selectedFolder
-			})));
+				deviceFolderName: selectedDeviceFolder?.name || linkedDirectory?.name,
+				deviceFolderUri: selectedDeviceFolder?.uri
+			})), linkedDirectory);
 			onClose();
 			return;
 		}
@@ -12907,7 +12821,8 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 		onConfirmDownload({
 			url: validation.url.toString(),
 			filename: finalName,
-			folder: selectedFolder,
+			deviceFolderName: fileHandle?.name || selectedDeviceFolder?.name || linkedDirectory?.name,
+			deviceFolderUri: selectedDeviceFolder?.uri,
 			totalBytes: detectedSize,
 			mimeType: detectedMime,
 			acceptRanges,
@@ -13157,84 +13072,51 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 								children: t.downloads.modal.grabEmpty
 							}) : null]
 						}),
-						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [
-							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex items-center justify-between gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "block text-xs font-semibold text-slate-600 dark:text-slate-300",
-									children: t.downloads.modal.folderLabel
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: () => setShowNewFolderInput((v) => !v),
-									className: "flex items-center gap-1 text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPlus, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.createFolderBtn })]
-								})]
-							}),
-							showNewFolderInput && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "mt-2 flex items-center gap-2",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-									type: "text",
-									value: newFolderName,
-									onChange: (e) => setNewFolderName(e.target.value),
-									placeholder: t.downloads.newFolderPlaceholder,
-									"aria-label": t.downloads.newFolderPlaceholder,
-									className: "min-w-0 flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: handleCreateNewFolder,
-									disabled: !newFolderName.trim(),
-									className: "flex min-h-[38px] items-center gap-1 rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50",
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.createFolderBtn })]
-								})]
-							}),
-							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-								className: "mt-2 grid grid-cols-2 gap-2",
-								children: folders.map((folder) => {
-									const selected = selectedFolder === folder.id;
-									const displayName = resolveFolderDisplayName(folder);
-									return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-										type: "button",
-										"aria-pressed": selected,
-										onClick: () => {
-											setSelectedFolder(folder.id);
-											setUserTouchedFolder(true);
-										},
-										className: `flex min-h-[44px] items-center justify-between gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition-colors ${selected ? "border-sky-600 bg-sky-50 text-sky-700 dark:border-sky-400 dark:bg-sky-950/60 dark:text-sky-300" : "border-slate-200 bg-white text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700/70"}`,
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-											className: "flex min-w-0 items-center gap-1.5",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderOpen, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-												className: "truncate",
-												children: displayName
-											})]
-										}), selected && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-3.5 w-3.5 shrink-0" })]
-									}, folder.id);
-								})
-							})
-						] }),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "space-y-2",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "flex flex-wrap items-center gap-2",
-								children: [
-									supportsSaveFilePicker && mode === "single" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+							className: "rounded-2xl border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-700 dark:bg-slate-800/60",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "flex items-start justify-between gap-3",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "flex min-w-0 items-start gap-2.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+											className: `flex h-9 w-9 shrink-0 items-center justify-center rounded-xl ${hasChosenFolder ? "bg-emerald-100 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-400" : "bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-400"}`,
+											children: hasChosenFolder ? /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "h-4 w-4" }) : /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderOpen, { className: "h-4 w-4" })
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+											className: "min-w-0",
+											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												className: "text-xs font-semibold text-slate-700 dark:text-slate-200",
+												children: t.downloads.modal.folderLabel
+											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+												dir: "ltr",
+												"data-testid": "chosen-device-folder",
+												className: `mt-0.5 truncate text-xs font-medium ${hasChosenFolder ? "text-emerald-700 dark:text-emerald-400" : "text-slate-500 dark:text-slate-400"}`,
+												children: hasChosenFolder ? chosenFolderLabel : canPickDeviceFolder ? t.downloads.modal.noFolderChosen : t.downloads.modal.pickerBlockedHint
+											})]
+										})]
+									}), canPickDeviceFolder && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
-										onClick: handleChooseSaveLocation,
-										className: "flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HardDrive, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										"data-testid": "choose-device-folder-btn",
+										onClick: () => void handleChooseFolder(),
+										className: "flex min-h-[40px] shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 active:scale-[0.98] dark:bg-sky-500 dark:text-white dark:hover:bg-sky-600",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderOpen, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: hasChosenFolder ? t.downloads.changeFolderBtn : t.downloads.chooseFolderBtn })]
+									})]
+								}),
+								folderError && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "mt-2 text-xs font-semibold text-rose-600 dark:text-rose-400",
+									children: folderError
+								}),
+								supportsPcSaveFilePicker && mode === "single" || request.source === "manual" && mode === "single" ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+									className: "mt-3 flex flex-wrap items-center gap-2 border-t border-slate-200/80 pt-3 dark:border-slate-700",
+									children: [supportsPcSaveFilePicker && mode === "single" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => void handleChooseSaveFile(),
+										className: "flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HardDrive, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											className: "truncate",
 											children: fileHandle ? `${t.downloads.modal.saveLocationChosen}: ${fileHandle.name}` : t.downloads.modal.selectSaveLocation
 										})]
-									}),
-									supportsDirPicker && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-										type: "button",
-										onClick: handlePickDeviceDirectory,
-										className: "flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(HardDrive, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "truncate",
-											children: linkedDirectory ? `${t.downloads.deviceFolderConnected}: ${linkedDirectory.name}` : t.downloads.deviceFolderBtn
-										})]
-									}),
-									request.source === "manual" && mode === "single" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									}), request.source === "manual" && mode === "single" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
 										ref: fileInputRef,
 										type: "file",
 										onChange: handleLocalFileChange,
@@ -13242,17 +13124,14 @@ function DownloadPromptModal({ request, askBeforeDownload, folders, linkedDirect
 									}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 										type: "button",
 										onClick: () => fileInputRef.current?.click(),
-										className: "flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "h-4 w-4 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "flex min-h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Upload, { className: "h-3.5 w-3.5 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 											className: "truncate",
 											children: t.downloads.modal.selectLocalFile
 										})]
-									})] })
-								]
-							}), !supportsSaveFilePicker && !supportsDirPicker && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-[11px] text-slate-500 dark:text-slate-400",
-								children: t.downloads.modal.pickerBlockedHint
-							})]
+									})] })]
+								}) : null
+							]
 						}),
 						/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("label", {
 							className: "flex cursor-pointer items-center gap-2.5 rounded-xl bg-slate-50 px-3 py-2.5 text-xs text-slate-700 dark:bg-slate-800/70 dark:text-slate-300",
@@ -13292,12 +13171,10 @@ function FileTypeIcon({ filename }) {
 	if (lower.endsWith(".mp3") || lower.endsWith(".wav") || lower.endsWith(".flac") || lower.endsWith(".aac")) return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileAudio, { className: "h-5 w-5" });
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FileText, { className: "h-5 w-5" });
 }
-function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec, t, onAddNew, onScanPage, onPause, onResume, onPauseAll, onResumeAll, onRemove, onRemoveMany, onSaveToDevice, onShareFile, onClearCompleted, onCreateFolder, onDeleteFolder, onMoveToFolder, onMoveManyToFolder, onRenameDownload, onComputeSha256 }) {
+function DownloadsView({ downloads, storageStats, totalSpeedBytesPerSec, selectedDeviceFolder, canChooseDeviceFolder, t, onAddNew, onScanPage, onChooseDeviceFolder, onPause, onResume, onPauseAll, onResumeAll, onRemove, onRemoveMany, onSaveToDevice, onShareFile, onClearCompleted, onRenameDownload, onComputeSha256 }) {
 	const [statusFilter, setStatusFilter] = (0, import_react.useState)("all");
-	const [folderFilter, setFolderFilter] = (0, import_react.useState)("all");
 	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
 	const [sortBy, setSortBy] = (0, import_react.useState)("newest");
-	const [viewMode, setViewMode] = (0, import_react.useState)("list");
 	const [selectMode, setSelectMode] = (0, import_react.useState)(false);
 	const [selectedIds, setSelectedIds] = (0, import_react.useState)(/* @__PURE__ */ new Set());
 	const [expandedId, setExpandedId] = (0, import_react.useState)(null);
@@ -13305,8 +13182,6 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 	const [hashingId, setHashingId] = (0, import_react.useState)(null);
 	const [editingNameId, setEditingNameId] = (0, import_react.useState)(null);
 	const [editingNameValue, setEditingNameValue] = (0, import_react.useState)("");
-	const [showNewFolderForm, setShowNewFolderForm] = (0, import_react.useState)(false);
-	const [newFolderInput, setNewFolderInput] = (0, import_react.useState)("");
 	const supportsWebShare = typeof navigator !== "undefined" && typeof navigator.share === "function";
 	const counts = (0, import_react.useMemo)(() => {
 		return {
@@ -13317,35 +13192,16 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 			total: downloads.length
 		};
 	}, [downloads]);
-	const folderSummaries = (0, import_react.useMemo)(() => {
-		return folders.map((f) => {
-			const items = downloads.filter((d) => d.folder === f.id);
-			const totalSize = items.reduce((sum, i) => sum + (i.totalBytes ?? i.downloadedBytes), 0);
-			return {
-				folder: f,
-				count: items.length,
-				totalSize
-			};
-		});
-	}, [downloads, folders]);
 	const filteredDownloads = (0, import_react.useMemo)(() => filterAndSortDownloads(downloads, {
 		statusFilter,
-		folderFilter,
 		searchQuery,
 		sortBy
 	}), [
 		downloads,
-		folderFilter,
 		searchQuery,
 		sortBy,
 		statusFilter
 	]);
-	const getFolderName = (folderId) => {
-		const found = folders.find((f) => f.id === folderId);
-		if (!found) return folderId;
-		if (found.isBuiltIn) return t.downloads.folders[found.id] ?? found.name;
-		return found.name;
-	};
 	const getStatusDisplay = (item) => {
 		switch (item.status) {
 			case "downloading": return {
@@ -13373,14 +13229,6 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 				className: "text-rose-600 dark:text-rose-400",
 				Icon: CircleAlert
 			};
-		}
-	};
-	const handleCreateFolderSubmit = () => {
-		const created = onCreateFolder(newFolderInput);
-		if (created) {
-			setNewFolderInput("");
-			setShowNewFolderForm(false);
-			setFolderFilter(created.id);
 		}
 	};
 	const handleCopyUrl = async (item) => {
@@ -13492,23 +13340,28 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-center gap-3",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400",
-							children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(CircleCheck, { className: "h-4 w-4" })
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "min-w-0",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "text-[11px] font-medium text-slate-500 dark:text-slate-400",
-								children: t.downloads.filterCompleted
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("p", {
-								className: "font-mono-tabular text-sm font-bold text-slate-900 dark:text-slate-100",
-								children: [
-									counts.completed,
-									" / ",
-									counts.total
-								]
+						className: "flex items-center justify-between gap-2",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex min-w-0 items-center gap-3",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+								className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderOpen, { className: "h-4 w-4" })
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "min-w-0",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									className: "text-[11px] font-medium text-slate-500 dark:text-slate-400",
+									children: t.downloads.folderLabel
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
+									dir: "ltr",
+									className: "truncate text-sm font-bold text-slate-900 dark:text-slate-100",
+									children: selectedDeviceFolder?.name || t.downloads.deviceFolderDefault
+								})]
 							})]
+						}), canChooseDeviceFolder && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+							type: "button",
+							onClick: () => void onChooseDeviceFolder(),
+							className: "shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200",
+							children: selectedDeviceFolder ? t.downloads.changeFolderBtn : t.downloads.chooseFolderBtn
 						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -13539,197 +13392,72 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 						" ",
 						t.downloads.selectedCount
 					]
-				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-					className: "flex flex-wrap items-center gap-2",
-					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-						"aria-label": t.downloads.moveSelected,
-						defaultValue: "",
-						onChange: (e) => {
-							if (!e.target.value) return;
-							onMoveManyToFolder(Array.from(selectedIds), e.target.value);
-							e.target.value = "";
-						},
-						className: "min-h-[38px] rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("option", {
-							value: "",
-							disabled: true,
-							children: [t.downloads.moveSelected, "..."]
-						}), folders.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-							value: f.id,
-							children: getFolderName(f.id)
-						}, f.id))]
-					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-						type: "button",
-						onClick: async () => {
-							await onRemoveMany(Array.from(selectedIds));
-							setSelectedIds(/* @__PURE__ */ new Set());
-							setSelectMode(false);
-						},
-						className: "flex min-h-[38px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.deleteSelected })]
-					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+					type: "button",
+					onClick: async () => {
+						await onRemoveMany(Array.from(selectedIds));
+						setSelectedIds(/* @__PURE__ */ new Set());
+						setSelectMode(false);
+					},
+					className: "flex min-h-[38px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Trash2, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.deleteSelected })]
 				})]
 			}),
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "mt-4 flex flex-col gap-3",
-				children: [
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-col gap-2 sm:flex-row sm:items-center",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "h-4 w-4 shrink-0 text-slate-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-								type: "search",
-								value: searchQuery,
-								onChange: (e) => setSearchQuery(e.target.value),
-								placeholder: t.downloads.searchPlaceholder,
-								"aria-label": t.downloads.searchPlaceholder,
-								className: "min-w-0 flex-1 bg-transparent text-xs font-medium text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
-							})]
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center justify-between gap-2 sm:justify-end",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								"aria-label": t.downloads.sortLabel,
-								value: sortBy,
-								onChange: (e) => setSortBy(e.target.value),
-								className: "min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none sm:flex-initial dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200",
-								children: [
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "newest",
-										children: t.downloads.sortNewest
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "name",
-										children: t.downloads.sortName
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "size",
-										children: t.downloads.sortSize
-									}),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-										value: "progress",
-										children: t.downloads.sortProgress
-									})
-								]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								className: "inline-flex shrink-0 rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: () => setViewMode("list"),
-									"aria-label": t.downloads.viewList,
-									className: `flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ${viewMode === "list" ? "bg-sky-600 text-white" : "text-slate-600 dark:text-slate-400"}`,
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(List, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.viewList })]
-								}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-									type: "button",
-									onClick: () => setViewMode("folders"),
-									"aria-label": t.downloads.viewFolders,
-									className: `flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ${viewMode === "folders" ? "bg-sky-600 text-white" : "text-slate-600 dark:text-slate-400"}`,
-									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Layers, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.viewFolders })]
-								})]
-							})]
+				children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+					className: "flex flex-col gap-2 sm:flex-row sm:items-center",
+					children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+						className: "flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "h-4 w-4 shrink-0 text-slate-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+							type: "search",
+							value: searchQuery,
+							onChange: (e) => setSearchQuery(e.target.value),
+							placeholder: t.downloads.searchPlaceholder,
+							"aria-label": t.downloads.searchPlaceholder,
+							className: "min-w-0 flex-1 bg-transparent text-xs font-medium text-slate-900 outline-none placeholder:text-slate-400 dark:text-slate-100"
 						})]
-					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex flex-wrap items-center justify-between gap-2",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-							className: "inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/80",
-							children: [
-								["all", t.downloads.filterAll],
-								["active", t.downloads.filterActive],
-								["paused", t.downloads.filterPaused],
-								["completed", t.downloads.filterCompleted],
-								["failed", t.downloads.filterFailed]
-							].map(([mode, label]) => {
-								return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "button",
-									onClick: () => setStatusFilter(mode),
-									className: `min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${statusFilter === mode ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"}`,
-									children: label
-								}, mode);
+					}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
+						"aria-label": t.downloads.sortLabel,
+						value: sortBy,
+						onChange: (e) => setSortBy(e.target.value),
+						className: "min-h-[40px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200",
+						children: [
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "newest",
+								children: t.downloads.sortNewest
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "name",
+								children: t.downloads.sortName
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "size",
+								children: t.downloads.sortSize
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
+								value: "progress",
+								children: t.downloads.sortProgress
 							})
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex items-center gap-1.5",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("select", {
-								"aria-label": t.downloads.folderLabel,
-								value: folderFilter,
-								onChange: (e) => setFolderFilter(e.target.value),
-								className: "min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: "all",
-									children: t.downloads.allFolders
-								}), folders.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-									value: f.id,
-									children: getFolderName(f.id)
-								}, f.id))]
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-								type: "button",
-								onClick: () => setShowNewFolderForm((v) => !v),
-								"aria-label": t.downloads.createFolderBtn,
-								className: "flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-sky-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-sky-400",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderPlus, { className: "h-4 w-4" })
-							})]
-						})]
-					}),
-					showNewFolderForm && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900",
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-							type: "text",
-							value: newFolderInput,
-							onChange: (e) => setNewFolderInput(e.target.value),
-							placeholder: t.downloads.newFolderPlaceholder,
-							"aria-label": t.downloads.newFolderPlaceholder,
-							className: "min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-						}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+						]
+					})]
+				}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
+					className: "inline-flex flex-wrap items-center gap-1 self-start rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/80",
+					children: [
+						["all", t.downloads.filterAll],
+						["active", t.downloads.filterActive],
+						["paused", t.downloads.filterPaused],
+						["completed", t.downloads.filterCompleted],
+						["failed", t.downloads.filterFailed]
+					].map(([mode, label]) => {
+						return /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 							type: "button",
-							onClick: handleCreateFolderSubmit,
-							disabled: !newFolderInput.trim(),
-							className: "min-h-[38px] rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50",
-							children: t.downloads.createFolderBtn
-						})]
+							onClick: () => setStatusFilter(mode),
+							className: `min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${statusFilter === mode ? "bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100" : "text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"}`,
+							children: label
+						}, mode);
 					})
-				]
-			}),
-			viewMode === "folders" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-				className: "mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4",
-				children: folderSummaries.map(({ folder, count, totalSize }) => {
-					const active = folderFilter === folder.id;
-					return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: `flex flex-col justify-between rounded-2xl border p-3.5 transition-colors ${active ? "border-sky-600 bg-sky-50/70 dark:border-sky-400 dark:bg-sky-950/30" : "border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900"}`,
-						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
-							type: "button",
-							onClick: () => {
-								setFolderFilter(folder.id);
-								setViewMode("list");
-							},
-							className: "flex flex-col items-start text-start",
-							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-									className: "flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Folder, { className: "h-5 w-5" })
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "mt-2.5 truncate text-sm font-bold text-slate-900 dark:text-slate-100",
-									children: getFolderName(folder.id)
-								}),
-								/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
-									className: "mt-0.5 font-mono-tabular text-xs text-slate-500 dark:text-slate-400",
-									children: [
-										count,
-										" · ",
-										formatBytes(totalSize)
-									]
-								})
-							]
-						}), !folder.isBuiltIn && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-							type: "button",
-							onClick: () => {
-								if (folderFilter === folder.id) setFolderFilter("all");
-								onDeleteFolder(folder.id);
-							},
-							className: "mt-2 self-end text-[11px] font-semibold text-rose-600 hover:underline dark:text-rose-400",
-							children: t.downloads.deleteFolderBtn
-						})]
-					}, folder.id);
-				})
+				})]
 			}),
 			filteredDownloads.length === 0 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
 				className: "mt-6 flex flex-col items-center justify-center rounded-2xl border border-slate-200 bg-white px-6 py-14 text-center dark:border-slate-800 dark:bg-slate-900",
@@ -13801,14 +13529,6 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 												className: "mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400",
 												children: [
 													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-														className: "font-medium text-slate-700 dark:text-slate-300",
-														children: getFolderName(item.folder)
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-														"aria-hidden": "true",
-														children: "·"
-													}),
-													/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 														className: "font-mono-tabular",
 														children: item.status === "completed" ? formatBytes(item.totalBytes ?? item.downloadedBytes) : `${formatBytes(item.downloadedBytes)} / ${item.totalBytes ? formatBytes(item.totalBytes) : t.downloads.unknownSize}`
 													}),
@@ -13843,10 +13563,13 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 														className: "text-[11px] font-semibold text-emerald-600 dark:text-emerald-400",
 														children: ["· ", t.downloads.resumableBadge]
 													}),
-													item.deviceFolderName && item.status === "completed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
+													item.deviceFolderName && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 														dir: "ltr",
-														className: "truncate text-[11px] font-medium text-slate-500 dark:text-slate-400",
-														children: ["· ", item.deviceFolderName]
+														className: "inline-flex max-w-full items-center gap-1 truncate text-[11px] font-medium text-slate-500 dark:text-slate-400",
+														children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(FolderOpen, { className: "h-3 w-3 shrink-0" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+															className: "truncate",
+															children: item.deviceFolderName
+														})]
 													}),
 													item.errorMessage && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
 														className: "truncate text-rose-500 dark:text-rose-400",
@@ -13901,51 +13624,35 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 											children: copiedId === item.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Check, { className: "h-3 w-3 text-emerald-500" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.copied })] }) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Copy, { className: "h-3 w-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.copyUrl })] })
 										})]
 									})] }),
-									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-										className: "grid grid-cols-1 gap-2 sm:grid-cols-2",
-										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("label", {
-											htmlFor: `move-folder-${item.id}`,
-											className: "block font-semibold text-slate-700 dark:text-slate-200",
-											children: t.downloads.moveToFolderLabel
-										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("select", {
-											id: `move-folder-${item.id}`,
-											value: item.folder,
-											onChange: (e) => onMoveToFolder(item.id, e.target.value),
-											className: "mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100",
-											children: folders.map((f) => /* @__PURE__ */ (0, import_jsx_runtime.jsx)("option", {
-												value: f.id,
-												children: getFolderName(f.id)
-											}, f.id))
-										})] }), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-											className: "block font-semibold text-slate-700 dark:text-slate-200",
-											children: t.downloads.renameLabel
-										}), editingNameId === item.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-											className: "mt-1 flex items-center gap-1.5",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
-												type: "text",
-												dir: "ltr",
-												value: editingNameValue,
-												onChange: (e) => setEditingNameValue(e.target.value),
-												className: "min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-											}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-												type: "button",
-												onClick: () => {
-													onRenameDownload(item.id, editingNameValue);
-													setEditingNameId(null);
-												},
-												className: "rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white",
-												children: t.downloads.renameSave
-											})]
-										}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+									/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+										className: "block font-semibold text-slate-700 dark:text-slate-200",
+										children: t.downloads.renameLabel
+									}), editingNameId === item.id ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+										className: "mt-1 flex items-center gap-1.5",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+											type: "text",
+											dir: "ltr",
+											value: editingNameValue,
+											onChange: (e) => setEditingNameValue(e.target.value),
+											className: "min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+										}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 											type: "button",
 											onClick: () => {
-												setEditingNameId(item.id);
-												setEditingNameValue(item.filename);
+												onRenameDownload(item.id, editingNameValue);
+												setEditingNameId(null);
 											},
-											className: "mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
-											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "h-3 w-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.renameLabel })]
-										})] })]
-									}),
+											className: "rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white",
+											children: t.downloads.renameSave
+										})]
+									}) : /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => {
+											setEditingNameId(item.id);
+											setEditingNameValue(item.filename);
+										},
+										className: "mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Pencil, { className: "h-3 w-3" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.renameLabel })]
+									})] }),
 									item.status === "completed" && item.hasLocalBlob && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
 										className: "pt-1",
 										children: item.sha256 ? /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("span", {
@@ -13996,7 +13703,7 @@ function DownloadsView({ downloads, folders, storageStats, totalSpeedBytesPerSec
 											className: "flex min-h-[38px] items-center gap-1.5 whitespace-nowrap rounded-xl bg-sky-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 dark:bg-sky-500 dark:hover:bg-sky-600",
 											children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCcw, { className: "h-3.5 w-3.5" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", { children: t.downloads.retry })]
 										}),
-										item.status === "completed" && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										item.status === "completed" && !item.isNativeAndroid && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)(import_jsx_runtime.Fragment, { children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 											type: "button",
 											onClick: () => void onSaveToDevice(item),
 											"aria-label": `${t.downloads.saveToDevice} ${item.filename}`,
@@ -14043,12 +13750,6 @@ function useOnlineStatus() {
 }
 // src/types/app.ts
 var BUILTIN_HOMEPAGE_URL = "https://imgytb.blogspot.com/";
-var BUILTIN_FOLDER_IDS = [
-	"games",
-	"media",
-	"documents",
-	"general"
-];
 var DEFAULT_PREFERENCES = {
 	theme: "light",
 	language: "en",
@@ -14064,6 +13765,7 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 		index: 0
 	});
 	const [pageTitle, setPageTitle] = (0, import_react.useState)("iMobile Gaming");
+	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
 	const [detectedLinks, setDetectedLinks] = (0, import_react.useState)([]);
 	const [isLoading, setIsLoading] = (0, import_react.useState)(true);
 	const [loadError, setLoadError] = (0, import_react.useState)(false);
@@ -14072,6 +13774,9 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 	const iframeRef = (0, import_react.useRef)(null);
 	const noticeTimerRef = (0, import_react.useRef)(null);
 	const currentUrl = navState.history[navState.index] || "https://imgytb.blogspot.com/";
+	(0, import_react.useEffect)(() => {
+		setSearchQuery(extractHomeSearchQuery(currentUrl));
+	}, [currentUrl]);
 	const proxiedSrc = (0, import_react.useMemo)(() => {
 		const separator = reloadNonce > 0 ? `&_r=${reloadNonce}` : "";
 		return `/api/browser/proxy?url=${encodeURIComponent(currentUrl)}${separator}`;
@@ -14183,32 +13888,43 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 		setReloadNonce((n) => n + 1);
 	};
 	const handleGoHome = () => {
+		setSearchQuery("");
 		if (currentUrl === "https://imgytb.blogspot.com/") handleReload();
 		else navigateTo(BUILTIN_HOMEPAGE_URL);
+	};
+	const handleSearchSubmit = (event) => {
+		event.preventDefault();
+		const targetUrl = buildHomeSiteSearchUrl(searchQuery);
+		if (targetUrl === currentUrl) handleReload();
+		else navigateTo(targetUrl);
+	};
+	const handleClearSearch = () => {
+		setSearchQuery("");
+		if (extractHomeSearchQuery(currentUrl)) navigateTo(BUILTIN_HOMEPAGE_URL);
 	};
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		"aria-label": t.tabs.home,
 		className: `${isVisible ? "flex" : "hidden"} min-h-0 flex-1 w-full flex-col bg-white dark:bg-slate-950`,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "sticky top-0 z-30 flex h-[52px] shrink-0 items-center gap-1.5 border-b border-slate-200 bg-white/95 px-2 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:gap-2 sm:px-4",
+				className: "sticky top-0 z-30 flex h-[56px] shrink-0 items-center gap-1 border-b border-slate-200 bg-white/95 px-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:gap-2 sm:px-4",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex shrink-0 items-center gap-1",
+						className: "flex shrink-0 items-center gap-0.5 sm:gap-1",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 								src: "/assets/aistudio/v95hJh1T_400x400_965b72b6.jpg",
 								alt: "IMGW icon",
 								referrerPolicy: "no-referrer",
-								className: "h-8 w-8 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700"
+								className: "h-7 w-7 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 sm:h-8 sm:w-8"
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: handleBack,
 								disabled: !canGoBack,
 								"aria-label": t.browser.back,
-								className: "flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, { className: "h-4 w-4" })
+								className: "flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, { className: "h-4 w-4 rtl:rotate-180" })
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
@@ -14216,25 +13932,45 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 								disabled: !canGoForward,
 								"aria-label": t.browser.forward,
 								className: "hidden min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 sm:flex dark:text-slate-300 dark:hover:bg-slate-800",
-								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, { className: "h-4 w-4" })
+								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, { className: "h-4 w-4 rtl:rotate-180" })
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("div", {
-						className: "flex min-w-0 flex-1 items-center px-1",
+					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("form", {
+						onSubmit: handleSearchSubmit,
+						role: "search",
+						className: "mx-auto flex min-w-0 flex-1 items-center sm:max-w-xl",
 						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "min-w-0 flex-1",
-							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("p", {
-								className: "truncate text-sm font-semibold leading-tight text-slate-900 dark:text-slate-100",
-								children: pageTitle || "iMobile Gaming"
-							}), /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-								dir: "ltr",
-								className: "flex items-center gap-1 text-[11px] font-medium text-slate-500 dark:text-slate-400",
-								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "truncate",
-									children: "imgytb.blogspot.com"
-								})]
-							})]
+							className: "flex h-[38px] w-full min-w-0 items-center rounded-xl border border-slate-200 bg-slate-100/90 ps-1.5 pe-1 transition-colors focus-within:border-sky-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-800/90 dark:focus-within:border-sky-400 dark:focus-within:bg-slate-900",
+							children: [
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "submit",
+									"aria-label": t.browser.searchSubmit,
+									title: t.browser.searchSubmit,
+									className: "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-sky-600 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-sky-400",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "h-3.5 w-3.5" })
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									type: "search",
+									value: searchQuery,
+									onChange: (event) => setSearchQuery(event.target.value),
+									enterKeyHint: "search",
+									autoComplete: "off",
+									autoCorrect: "off",
+									spellCheck: false,
+									placeholder: t.browser.searchPlaceholder,
+									"aria-label": t.browser.searchPlaceholder,
+									"data-testid": "home-site-search-input",
+									className: "min-w-0 flex-1 bg-transparent px-1.5 text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
+								}),
+								searchQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: handleClearSearch,
+									"aria-label": t.browser.clearSearch,
+									className: "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3.5 w-3.5" })
+								})
+							]
 						})
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
@@ -14245,9 +13981,9 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 								onClick: () => onScanPageLinks(currentUrl, detectedLinks),
 								"aria-label": t.browser.scanPageFiles,
 								title: t.browser.scanPageFiles,
-								className: "relative flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+								className: "relative flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScanSearch, { className: "h-4 w-4" }), detectedLinks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
-									className: "absolute top-1 right-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-sky-600 px-1 text-[9px] font-bold text-white",
+									className: "absolute top-1 end-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-sky-600 px-1 text-[9px] font-bold text-white",
 									children: detectedLinks.length > 9 ? "9+" : detectedLinks.length
 								})]
 							}),
@@ -14255,14 +13991,14 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 								type: "button",
 								onClick: handleReload,
 								"aria-label": t.browser.reload,
-								className: "flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+								className: "flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
 								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCw, { className: `h-4 w-4 ${isLoading ? "animate-spin text-sky-600 dark:text-sky-400" : ""}` })
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: handleGoHome,
 								"aria-label": t.browser.goHome,
-								className: "flex min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800",
+								className: "flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
 								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(House, { className: "h-4 w-4" })
 							})
 						]
@@ -14649,7 +14385,6 @@ function SettingsView({ preferences, storageStats, t, onUpdatePreferences, onCle
 // src/utils/downloadStore.ts
 var PREFS_KEY = "imgw_preferences_v1";
 var DOWNLOADS_META_KEY = "imgw_downloads_meta_v1";
-var FOLDERS_KEY = "imgw_folders_v1";
 var DB_NAME = "imgw_files_db";
 var DB_VERSION = 2;
 var BLOBS_STORE = "blobs";
@@ -14681,24 +14416,6 @@ function savePreferences(prefs) {
 		localStorage.setItem(PREFS_KEY, JSON.stringify(prefs));
 	} catch {}
 }
-function loadCustomFolders() {
-	try {
-		const raw = localStorage.getItem(FOLDERS_KEY);
-		if (!raw) return [];
-		const parsed = JSON.parse(raw);
-		if (!Array.isArray(parsed)) return [];
-		return parsed.filter((f) => f && typeof f.id === "string" && typeof f.name === "string" && !f.isBuiltIn);
-	} catch {
-		return [];
-	}
-}
-function saveCustomFolders(folders) {
-	try {
-		const customOnly = folders.filter((f) => !f.isBuiltIn);
-		if (customOnly.length === 0) localStorage.removeItem(FOLDERS_KEY);
-		else localStorage.setItem(FOLDERS_KEY, JSON.stringify(customOnly));
-	} catch {}
-}
 function loadDownloadsMetadata() {
 	try {
 		const raw = localStorage.getItem(DOWNLOADS_META_KEY);
@@ -14710,8 +14427,10 @@ function loadDownloadsMetadata() {
 				id: item.id,
 				url: item.url,
 				filename: item.filename,
-				folder: item.folder,
 				deviceFolderName: item.deviceFolderName,
+				deviceFolderUri: item.deviceFolderUri,
+				documentUri: item.documentUri,
+				isNativeAndroid: Boolean(item.isNativeAndroid),
 				mimeType: item.mimeType,
 				status: item.status,
 				downloadedBytes: item.downloadedBytes || 0,
@@ -15080,6 +14799,23 @@ function getAndroidBridge() {
 	if (typeof window === "undefined") return void 0;
 	return window.IMGWAndroid;
 }
+function hasNativeDownloader(bridge) {
+	return Boolean(bridge && typeof bridge.startNativeDownload === "function" && typeof bridge.getNativeDownloadStates === "function");
+}
+function readInitialAndroidFolder() {
+	const bridge = getAndroidBridge();
+	if (!bridge || typeof bridge.getSelectedFolder !== "function") return null;
+	try {
+		const raw = bridge.getSelectedFolder();
+		if (!raw) return null;
+		const parsed = JSON.parse(raw);
+		if (parsed && typeof parsed.uri === "string" && parsed.uri.length > 0) return {
+			uri: parsed.uri,
+			name: typeof parsed.name === "string" && parsed.name.trim() ? parsed.name.trim() : "Selected Folder"
+		};
+	} catch {}
+	return null;
+}
 async function saveBlobToAndroidDownloads(bridge, id, filename, mimeType, blob) {
 	if (!bridge.beginSave(id, filename, mimeType || "application/octet-stream")) return void 0;
 	try {
@@ -15099,7 +14835,6 @@ async function saveBlobToAndroidDownloads(bridge, id, filename, mimeType, blob) 
 }
 function useDownloadManager(preferences) {
 	const [downloads, setDownloads] = (0, import_react.useState)(() => loadDownloadsMetadata());
-	const [customFolders, setCustomFolders] = (0, import_react.useState)(() => loadCustomFolders());
 	const [storageStats, setStorageStats] = (0, import_react.useState)({
 		appBytes: 0,
 		blobCount: 0,
@@ -15107,11 +14842,18 @@ function useDownloadManager(preferences) {
 		browserUsageBytes: null,
 		browserQuotaBytes: null
 	});
+	const [selectedDeviceFolder, setSelectedDeviceFolder] = (0, import_react.useState)(() => readInitialAndroidFolder());
 	const [linkedDirectory, setLinkedDirectory] = (0, import_react.useState)(null);
+	const isAndroidNative = hasNativeDownloader(getAndroidBridge());
+	const isTopLevelWindow = typeof window !== "undefined" && window.self === window.top;
+	const supportsPcDirectoryPicker = !isAndroidNative && isTopLevelWindow && typeof window !== "undefined" && typeof window.showDirectoryPicker === "function";
+	const supportsPcSaveFilePicker = !isAndroidNative && isTopLevelWindow && typeof window !== "undefined" && typeof window.showSaveFilePicker === "function";
 	const downloadsRef = (0, import_react.useRef)(downloads);
 	downloadsRef.current = downloads;
 	const prefsRef = (0, import_react.useRef)(preferences);
 	prefsRef.current = preferences;
+	const selectedFolderRef = (0, import_react.useRef)(selectedDeviceFolder);
+	selectedFolderRef.current = selectedDeviceFolder;
 	const controllersRef = (0, import_react.useRef)(/* @__PURE__ */ new Map());
 	const pausedIdsRef = (0, import_react.useRef)(/* @__PURE__ */ new Set());
 	const deletedIdsRef = (0, import_react.useRef)(/* @__PURE__ */ new Set());
@@ -15126,52 +14868,123 @@ function useDownloadManager(preferences) {
 		saveDownloadsMetadata(downloads);
 	}, [downloads]);
 	(0, import_react.useEffect)(() => {
-		saveCustomFolders(customFolders);
-	}, [customFolders]);
-	(0, import_react.useEffect)(() => {
 		refreshStorageStats();
 	}, [refreshStorageStats]);
-	const allFolders = (0, import_react.useMemo)(() => {
-		return [...BUILTIN_FOLDER_IDS.map((id) => ({
-			id,
-			name: id,
-			isBuiltIn: true,
-			createdAt: 0
-		})), ...customFolders];
-	}, [customFolders]);
+	(0, import_react.useEffect)(() => {
+		const handleAndroidFolderSelected = (event) => {
+			const detail = event.detail;
+			if (detail && detail.uri) setSelectedDeviceFolder({
+				uri: detail.uri,
+				name: detail.name || "Selected Folder"
+			});
+		};
+		window.addEventListener("imgw-folder-selected", handleAndroidFolderSelected);
+		return () => {
+			window.removeEventListener("imgw-folder-selected", handleAndroidFolderSelected);
+		};
+	}, []);
 	const updateItem = (0, import_react.useCallback)((id, updater) => {
 		if (deletedIdsRef.current.has(id)) return;
 		setDownloads((prevList) => prevList.map((item) => item.id === id ? updater(item) : item));
 	}, []);
-	const writeCompletedToDeviceTarget = (0, import_react.useCallback)(async (itemId, filename, mimeType, blob) => {
-		const androidBridge = getAndroidBridge();
-		if (androidBridge) {
-			const savedPath = await saveBlobToAndroidDownloads(androidBridge, itemId, filename, mimeType, blob);
-			if (savedPath) return savedPath;
+	const chooseDeviceFolder = (0, import_react.useCallback)(async () => {
+		const bridge = getAndroidBridge();
+		if (bridge && typeof bridge.chooseDeviceFolder === "function") {
+			bridge.chooseDeviceFolder();
+			return null;
 		}
-		const fileHandle = fileHandlesRef.current.get(itemId);
-		if (fileHandle) try {
-			const writable = await fileHandle.createWritable();
-			await writable.write(blob);
-			await writable.close();
-			return fileHandle.name;
-		} catch {}
-		const dirHandle = dirHandlesRef.current.get(itemId);
-		if (dirHandle) try {
-			const writable = await (await dirHandle.getFileHandle(filename, { create: true })).createWritable();
-			await writable.write(blob);
-			await writable.close();
-			return `${dirHandle.name}/${filename}`;
-		} catch {}
-	}, []);
+		if (supportsPcDirectoryPicker) try {
+			const handle = await (0, window.showDirectoryPicker)({ mode: "readwrite" });
+			setLinkedDirectory(handle);
+			const chosen = {
+				uri: `pc://${handle.name}`,
+				name: handle.name
+			};
+			setSelectedDeviceFolder(chosen);
+			return chosen;
+		} catch {
+			return null;
+		}
+		return null;
+	}, [supportsPcDirectoryPicker]);
+	(0, import_react.useEffect)(() => {
+		const bridge = getAndroidBridge();
+		if (!hasNativeDownloader(bridge)) return;
+		if (!downloads.some((d) => d.isNativeAndroid && (d.status === "queued" || d.status === "downloading"))) return;
+		const interval = window.setInterval(() => {
+			try {
+				const raw = bridge.getNativeDownloadStates();
+				if (!raw) return;
+				const states = JSON.parse(raw);
+				if (!Array.isArray(states) || states.length === 0) return;
+				const stateById = /* @__PURE__ */ new Map();
+				for (const s of states) if (s && s.id && !deletedIdsRef.current.has(s.id)) stateById.set(s.id, s);
+				if (stateById.size === 0) return;
+				setDownloads((prevList) => {
+					let changed = false;
+					const nextList = prevList.map((item) => {
+						const ns = stateById.get(item.id);
+						if (!ns || !item.isNativeAndroid) return item;
+						const total = typeof ns.totalBytes === "number" && ns.totalBytes >= 0 ? ns.totalBytes : item.totalBytes;
+						const downloaded = Math.max(0, ns.downloadedBytes || 0);
+						const speed = Math.max(0, ns.speedBytesPerSec || 0);
+						const pct = ns.status === "completed" ? 100 : total && total > 0 ? calculateProgressPercent(downloaded, total) : Math.min(95, Math.round(downloaded / 1048576 * 10));
+						const eta = ns.status === "downloading" ? calculateEtaSeconds(downloaded, total, speed) : null;
+						const nextFolder = ns.deviceFolderName || item.deviceFolderName;
+						const nextDocUri = ns.documentUri || item.documentUri;
+						const nextErr = ns.status === "failed" ? ns.errorMessage || "Download failed" : void 0;
+						if (item.status === ns.status && item.downloadedBytes === downloaded && item.totalBytes === total && item.speedBytesPerSec === speed && item.filename === (ns.filename || item.filename) && item.deviceFolderName === nextFolder && item.documentUri === nextDocUri && item.errorMessage === nextErr) return item;
+						changed = true;
+						return {
+							...item,
+							url: ns.url || item.url,
+							filename: ns.filename || item.filename,
+							mimeType: ns.mimeType || item.mimeType,
+							status: ns.status,
+							downloadedBytes: downloaded,
+							totalBytes: total,
+							speedBytesPerSec: speed,
+							etaSeconds: eta,
+							progress: pct,
+							resumable: Boolean(ns.resumable),
+							deviceFolderName: nextFolder,
+							documentUri: nextDocUri,
+							errorMessage: nextErr,
+							completedAt: ns.status === "completed" ? item.completedAt ?? Date.now() : item.completedAt,
+							hasLocalBlob: false
+						};
+					});
+					return changed ? nextList : prevList;
+				});
+			} catch {}
+		}, 300);
+		return () => window.clearInterval(interval);
+	}, [downloads]);
 	const runDownloadWorker = (0, import_react.useCallback)(async (itemId) => {
 		if (activeRunnersRef.current.has(itemId)) return;
 		const snapshot = downloadsRef.current.find((d) => d.id === itemId);
 		if (!snapshot || deletedIdsRef.current.has(itemId)) return;
+		const bridge = getAndroidBridge();
+		if (snapshot.isNativeAndroid && hasNativeDownloader(bridge)) {
+			const treeUri = snapshot.deviceFolderUri || selectedFolderRef.current?.uri || "";
+			if (bridge.startNativeDownload(snapshot.id, snapshot.url, snapshot.filename, treeUri, snapshot.documentUri || "", snapshot.downloadedBytes || 0)) updateItem(itemId, (prev) => ({
+				...prev,
+				status: "downloading",
+				errorMessage: void 0
+			}));
+			else updateItem(itemId, (prev) => ({
+				...prev,
+				status: "failed",
+				errorMessage: "Failed to start Android download service."
+			}));
+			return;
+		}
 		activeRunnersRef.current.add(itemId);
 		const controller = new AbortController();
 		controllersRef.current.set(itemId, controller);
 		pausedIdsRef.current.delete(itemId);
+		let directWritable = null;
+		let directTargetLabel;
 		try {
 			let totalBytes = snapshot.totalBytes;
 			let resumable = snapshot.resumable;
@@ -15196,27 +15009,41 @@ function useDownloadManager(preferences) {
 				if (err instanceof DOMException && err.name === "AbortError") throw err;
 				if (err instanceof Error && err.message.includes("webpage instead of a direct file")) throw err;
 			}
-			if (!resumable || totalBytes !== null && downloadedBytes > totalBytes) {
-				if (downloadedBytes > 0) {
-					await deleteDownloadChunks(itemId);
-					downloadedBytes = 0;
-				}
+			const explicitFileHandle = fileHandlesRef.current.get(itemId);
+			const explicitDirHandle = dirHandlesRef.current.get(itemId);
+			if (explicitFileHandle && downloadedBytes === 0) try {
+				directWritable = await explicitFileHandle.createWritable();
+				directTargetLabel = explicitFileHandle.name;
+			} catch {
+				directWritable = null;
 			}
-			let seq = await getDownloadChunkCount(itemId, 0);
-			if (downloadedBytes > 0 && seq === 0) downloadedBytes = 0;
+			else if (explicitDirHandle && downloadedBytes === 0) try {
+				directWritable = await (await explicitDirHandle.getFileHandle(resolvedFilename, { create: true })).createWritable();
+				directTargetLabel = `${explicitDirHandle.name}/${resolvedFilename}`;
+			} catch {
+				directWritable = null;
+			}
+			if (directWritable || !resumable || totalBytes !== null && downloadedBytes > totalBytes) {
+				if (downloadedBytes > 0 && !directWritable) await deleteDownloadChunks(itemId);
+				if (directWritable) downloadedBytes = 0;
+				else if (!resumable || totalBytes !== null && downloadedBytes > totalBytes) downloadedBytes = 0;
+			}
+			let seq = directWritable ? 0 : await getDownloadChunkCount(itemId, 0);
+			if (!directWritable && downloadedBytes > 0 && seq === 0) downloadedBytes = 0;
 			updateItem(itemId, (prev) => ({
 				...prev,
 				url: resolvedUrl,
 				filename: resolvedFilename,
 				mimeType,
 				totalBytes,
-				resumable,
+				resumable: directWritable ? false : resumable,
 				downloadedBytes,
+				deviceFolderName: directTargetLabel || prev.deviceFolderName,
 				progress: totalBytes ? calculateProgressPercent(downloadedBytes, totalBytes) : 0,
 				status: "downloading",
 				errorMessage: void 0
 			}));
-			const rangeParam = resumable && downloadedBytes > 0 ? `&range=${encodeURIComponent(`bytes=${downloadedBytes}-`)}` : "";
+			const rangeParam = !directWritable && resumable && downloadedBytes > 0 ? `&range=${encodeURIComponent(`bytes=${downloadedBytes}-`)}` : "";
 			const streamUrl = `/api/download/stream?url=${encodeURIComponent(resolvedUrl)}&filename=${encodeURIComponent(resolvedFilename)}${rangeParam}`;
 			const response = await fetch(streamUrl, { signal: controller.signal });
 			if (!response.ok && response.status !== 206) {
@@ -15241,7 +15068,7 @@ function useDownloadManager(preferences) {
 					filename: headerName
 				}));
 			}
-			if (response.status === 200 && downloadedBytes > 0) {
+			if (response.status === 200 && downloadedBytes > 0 && !directWritable) {
 				await deleteDownloadChunks(itemId);
 				downloadedBytes = 0;
 				seq = 0;
@@ -15290,7 +15117,8 @@ function useDownloadManager(preferences) {
 			if (!response.body) {
 				const buf = new Uint8Array(await response.arrayBuffer());
 				if (buf.byteLength > 0) {
-					await appendChunk(itemId, 0, seq++, buf);
+					if (directWritable) await directWritable.write(buf);
+					else await appendChunk(itemId, 0, seq++, buf);
 					downloadedBytes += buf.byteLength;
 				}
 				emitProgress(true);
@@ -15309,7 +15137,8 @@ function useDownloadManager(preferences) {
 					}
 					pendingBuffer = [];
 					pendingSize = 0;
-					await appendChunk(itemId, 0, seq++, merged);
+					if (directWritable) await directWritable.write(merged);
+					else await appendChunk(itemId, 0, seq++, merged);
 				};
 				while (true) {
 					const { done, value } = await reader.read();
@@ -15326,14 +15155,49 @@ function useDownloadManager(preferences) {
 				emitProgress(true);
 			}
 			if (deletedIdsRef.current.has(itemId)) {
+				if (directWritable) {
+					await directWritable.abort().catch(() => {});
+					directWritable = null;
+				}
 				await permanentlyDeleteDownloadStorage(itemId, resolvedUrl, downloadsRef.current.length);
+				return;
+			}
+			if (directWritable) {
+				await directWritable.close();
+				directWritable = null;
+				updateItem(itemId, (prev) => ({
+					...prev,
+					downloadedBytes,
+					totalBytes: downloadedBytes,
+					progress: 100,
+					speedBytesPerSec: 0,
+					etaSeconds: null,
+					status: "completed",
+					completedAt: Date.now(),
+					hasLocalBlob: false,
+					deviceFolderName: directTargetLabel || prev.deviceFolderName
+				}));
+				await refreshStorageStats();
 				return;
 			}
 			const assembledBlob = await assembleChunksToBlob(itemId, mimeType) ?? new Blob([], { type: mimeType });
 			await saveBlob(itemId, assembledBlob);
 			await deleteDownloadChunks(itemId);
 			const actualSize = assembledBlob.size;
-			const savedDevicePath = await writeCompletedToDeviceTarget(itemId, resolvedFilename, mimeType, assembledBlob);
+			let savedDevicePath;
+			const legacyBridge = getAndroidBridge();
+			if (legacyBridge && !hasNativeDownloader(legacyBridge)) savedDevicePath = await saveBlobToAndroidDownloads(legacyBridge, itemId, resolvedFilename, mimeType, assembledBlob);
+			else {
+				const blobUrl = URL.createObjectURL(assembledBlob);
+				const a = document.createElement("a");
+				a.href = blobUrl;
+				a.download = resolvedFilename;
+				document.body.appendChild(a);
+				a.click();
+				a.remove();
+				setTimeout(() => URL.revokeObjectURL(blobUrl), 2500);
+				savedDevicePath = "Downloads";
+			}
 			updateItem(itemId, (prev) => ({
 				...prev,
 				downloadedBytes: actualSize,
@@ -15348,6 +15212,10 @@ function useDownloadManager(preferences) {
 			}));
 			await refreshStorageStats();
 		} catch (err) {
+			if (directWritable) {
+				await directWritable.abort().catch(() => {});
+				directWritable = null;
+			}
 			if (deletedIdsRef.current.has(itemId)) return;
 			if (pausedIdsRef.current.has(itemId) || err instanceof DOMException && err.name === "AbortError") {
 				updateItem(itemId, (prev) => ({
@@ -15380,11 +15248,7 @@ function useDownloadManager(preferences) {
 			controllersRef.current.delete(itemId);
 			activeRunnersRef.current.delete(itemId);
 		}
-	}, [
-		refreshStorageStats,
-		updateItem,
-		writeCompletedToDeviceTarget
-	]);
+	}, [refreshStorageStats, updateItem]);
 	(0, import_react.useEffect)(() => {
 		if (downloads.some((d) => d.status === "downloading") || activeRunnersRef.current.size > 0) return;
 		const nextQueued = [...downloads].reverse().find((d) => d.status === "queued" && !activeRunnersRef.current.has(d.id));
@@ -15396,12 +15260,16 @@ function useDownloadManager(preferences) {
 		if (options.fileHandle) fileHandlesRef.current.set(id, options.fileHandle);
 		const dirToUse = options.directoryHandle ?? linkedDirectory;
 		if (dirToUse) dirHandlesRef.current.set(id, dirToUse);
+		const useNativeAndroid = hasNativeDownloader(getAndroidBridge());
+		const effectiveFolderName = options.deviceFolderName || options.fileHandle?.name || dirToUse?.name || selectedFolderRef.current?.name || (useNativeAndroid ? "Download" : void 0);
+		const effectiveFolderUri = options.deviceFolderUri || selectedFolderRef.current?.uri || void 0;
 		const newItem = {
 			id,
 			url: options.url,
 			filename: cleanName,
-			folder: options.folder || "general",
-			deviceFolderName: options.fileHandle?.name || dirToUse?.name || void 0,
+			deviceFolderName: effectiveFolderName,
+			deviceFolderUri: effectiveFolderUri,
+			isNativeAndroid: useNativeAndroid,
 			mimeType: options.mimeType || "application/octet-stream",
 			status: "queued",
 			downloadedBytes: 0,
@@ -15418,18 +15286,21 @@ function useDownloadManager(preferences) {
 		setDownloads((prev) => [newItem, ...prev]);
 		return id;
 	}, [linkedDirectory]);
-	const startBatchDownloads = (0, import_react.useCallback)((items) => {
+	const startBatchDownloads = (0, import_react.useCallback)((items, directoryHandle) => {
+		const useNativeAndroid = hasNativeDownloader(getAndroidBridge());
+		const dirToUse = directoryHandle ?? linkedDirectory;
 		const createdIds = [];
 		const newItems = items.map((opt, idx) => {
 			const id = `dl_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`;
 			createdIds.push(id);
-			if (linkedDirectory) dirHandlesRef.current.set(id, linkedDirectory);
+			if (dirToUse) dirHandlesRef.current.set(id, dirToUse);
 			return {
 				id,
 				url: opt.url,
 				filename: sanitizeFilename(opt.filename?.trim() || extractFilenameFromUrl(opt.url)),
-				folder: opt.folder || "general",
-				deviceFolderName: linkedDirectory?.name,
+				deviceFolderName: opt.deviceFolderName || dirToUse?.name || selectedFolderRef.current?.name || (useNativeAndroid ? "Download" : void 0),
+				deviceFolderUri: opt.deviceFolderUri || selectedFolderRef.current?.uri || void 0,
+				isNativeAndroid: useNativeAndroid,
 				mimeType: "application/octet-stream",
 				status: "queued",
 				downloadedBytes: 0,
@@ -15447,7 +15318,7 @@ function useDownloadManager(preferences) {
 		setDownloads((prev) => [...newItems, ...prev]);
 		return createdIds;
 	}, [linkedDirectory]);
-	const importLocalFile = (0, import_react.useCallback)(async (file, folder, customName) => {
+	const importLocalFile = (0, import_react.useCallback)(async (file, customName) => {
 		const id = `dl_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 		const cleanName = sanitizeFilename(customName?.trim() || file.name);
 		await saveBlob(id, file);
@@ -15455,7 +15326,7 @@ function useDownloadManager(preferences) {
 			id,
 			url: `local://${cleanName}`,
 			filename: cleanName,
-			folder: folder || "general",
+			deviceFolderName: selectedFolderRef.current?.name || "Local",
 			mimeType: file.type || "application/octet-stream",
 			status: "completed",
 			downloadedBytes: file.size,
@@ -15475,6 +15346,18 @@ function useDownloadManager(preferences) {
 	}, [refreshStorageStats]);
 	const pauseDownload = (0, import_react.useCallback)((id) => {
 		pausedIdsRef.current.add(id);
+		const target = downloadsRef.current.find((d) => d.id === id);
+		const bridge = getAndroidBridge();
+		if (target?.isNativeAndroid && bridge?.pauseNativeDownload) {
+			bridge.pauseNativeDownload(id);
+			updateItem(id, (prev) => prev.status === "queued" || prev.status === "downloading" ? {
+				...prev,
+				status: "paused",
+				speedBytesPerSec: 0,
+				etaSeconds: null
+			} : prev);
+			return;
+		}
 		const controller = controllersRef.current.get(id);
 		if (controller) controller.abort();
 		else updateItem(id, (prev) => prev.status === "queued" ? {
@@ -15501,6 +15384,10 @@ function useDownloadManager(preferences) {
 	const removeDownload = (0, import_react.useCallback)(async (id) => {
 		deletedIdsRef.current.add(id);
 		const target = downloadsRef.current.find((d) => d.id === id);
+		const bridge = getAndroidBridge();
+		if (target?.isNativeAndroid && bridge?.deleteNativeFile) try {
+			bridge.deleteNativeFile(id, target.documentUri || "");
+		} catch {}
 		const controller = controllersRef.current.get(id);
 		if (controller) {
 			controller.abort();
@@ -15518,15 +15405,19 @@ function useDownloadManager(preferences) {
 	const removeManyDownloads = (0, import_react.useCallback)(async (ids) => {
 		const idSet = new Set(ids);
 		const removedItems = downloadsRef.current.filter((d) => idSet.has(d.id));
-		for (const id of ids) {
-			deletedIdsRef.current.add(id);
-			const controller = controllersRef.current.get(id);
+		const bridge = getAndroidBridge();
+		for (const item of removedItems) {
+			deletedIdsRef.current.add(item.id);
+			if (item.isNativeAndroid && bridge?.deleteNativeFile) try {
+				bridge.deleteNativeFile(item.id, item.documentUri || "");
+			} catch {}
+			const controller = controllersRef.current.get(item.id);
 			if (controller) {
 				controller.abort();
-				controllersRef.current.delete(id);
+				controllersRef.current.delete(item.id);
 			}
-			fileHandlesRef.current.delete(id);
-			dirHandlesRef.current.delete(id);
+			fileHandlesRef.current.delete(item.id);
+			dirHandlesRef.current.delete(item.id);
 		}
 		const nextList = downloadsRef.current.filter((d) => !idSet.has(d.id));
 		downloadsRef.current = nextList;
@@ -15544,7 +15435,13 @@ function useDownloadManager(preferences) {
 		await removeManyDownloads(completedIds);
 	}, [removeManyDownloads]);
 	const clearAll = (0, import_react.useCallback)(async () => {
-		for (const item of downloadsRef.current) deletedIdsRef.current.add(item.id);
+		const bridge = getAndroidBridge();
+		for (const item of downloadsRef.current) {
+			deletedIdsRef.current.add(item.id);
+			if (item.isNativeAndroid && bridge?.deleteNativeFile) try {
+				bridge.deleteNativeFile(item.id, item.documentUri || "");
+			} catch {}
+		}
 		controllersRef.current.forEach((ctrl) => ctrl.abort());
 		controllersRef.current.clear();
 		fileHandlesRef.current.clear();
@@ -15554,37 +15451,6 @@ function useDownloadManager(preferences) {
 		await permanentlyWipeAllStorage();
 		await refreshStorageStats();
 	}, [refreshStorageStats]);
-	const createFolder = (0, import_react.useCallback)((name) => {
-		const created = createCustomFolder(name, [...BUILTIN_FOLDER_IDS.map((id) => ({
-			id,
-			name: id,
-			isBuiltIn: true,
-			createdAt: 0
-		})), ...customFolders]);
-		if (!created) return null;
-		if (!created.isBuiltIn) setCustomFolders((prev) => prev.some((f) => f.id === created.id) ? prev : [...prev, created]);
-		return created;
-	}, [customFolders]);
-	const deleteCustomFolder = (0, import_react.useCallback)((folderId) => {
-		setCustomFolders((prev) => prev.filter((f) => f.id !== folderId));
-		setDownloads((prev) => prev.map((d) => d.folder === folderId ? {
-			...d,
-			folder: "general"
-		} : d));
-	}, []);
-	const moveToFolder = (0, import_react.useCallback)((downloadId, folderId) => {
-		updateItem(downloadId, (prev) => ({
-			...prev,
-			folder: folderId
-		}));
-	}, [updateItem]);
-	const moveManyToFolder = (0, import_react.useCallback)((ids, folderId) => {
-		const idSet = new Set(ids);
-		setDownloads((prev) => prev.map((d) => idSet.has(d.id) ? {
-			...d,
-			folder: folderId
-		} : d));
-	}, []);
 	const renameDownload = (0, import_react.useCallback)((downloadId, newName) => {
 		const clean = sanitizeFilename(newName);
 		if (!clean) return;
@@ -15669,11 +15535,15 @@ function useDownloadManager(preferences) {
 	}, []);
 	return {
 		downloads,
-		allFolders,
 		activeCount: downloads.filter((d) => d.status === "downloading" || d.status === "queued").length,
 		totalSpeedBytesPerSec: downloads.reduce((sum, d) => d.status === "downloading" ? sum + (d.speedBytesPerSec || 0) : sum, 0),
 		storageStats,
+		isAndroidNative,
+		supportsPcDirectoryPicker,
+		supportsPcSaveFilePicker,
+		selectedDeviceFolder,
 		linkedDirectory,
+		chooseDeviceFolder,
 		setLinkedDirectory,
 		startDownload,
 		startBatchDownloads,
@@ -15686,10 +15556,6 @@ function useDownloadManager(preferences) {
 		removeManyDownloads,
 		clearCompleted,
 		clearAll,
-		createFolder,
-		deleteCustomFolder,
-		moveToFolder,
-		moveManyToFolder,
 		renameDownload,
 		computeSha256,
 		saveCompletedToDevice,
@@ -15721,11 +15587,14 @@ var translations = {
 			openHome: "Return to Home",
 			scanPageFiles: "Scan page for downloadable files",
 			downloadLinkDetected: "Download added to IMGW Downloads",
-			restrictedSiteNotice: "Home browsing stays inside imgytb.blogspot.com"
+			restrictedSiteNotice: "Home browsing stays inside imgytb.blogspot.com",
+			searchPlaceholder: "Search this site...",
+			searchSubmit: "Search site",
+			clearSearch: "Clear search"
 		},
 		downloads: {
 			title: "Downloads",
-			subtitle: "Simple file downloader saved to your Download folder",
+			subtitle: "Choose a folder on your device storage before downloading",
 			addDownload: "New Download",
 			scanPage: "Scan Page",
 			clearCompleted: "Clear Completed",
@@ -15771,14 +15640,17 @@ var translations = {
 			singleStreamBadge: "Single-stream",
 			storageUsedLabel: "App storage used",
 			storageCleanLabel: "Storage clean (0 B)",
-			folderLabel: "Folder",
+			folderLabel: "Save Location",
 			allFolders: "All Folders",
 			newFolderPlaceholder: "New folder name...",
 			createFolderBtn: "Create Folder",
 			deleteFolderBtn: "Remove Folder",
-			deviceFolderBtn: "Link Device Folder",
-			deviceFolderConnected: "Linked folder",
-			deviceFolderUnavailable: "Direct device folder picker requires standalone browser mode; files save inside your chosen IMGW folder and can be exported/shared to any phone folder.",
+			chooseFolderBtn: "Choose Folder",
+			changeFolderBtn: "Change Folder",
+			deviceFolderDefault: "Not selected",
+			deviceFolderBtn: "Choose Device Folder",
+			deviceFolderConnected: "Selected folder",
+			deviceFolderUnavailable: "Direct device folder picker requires standalone browser mode or the Android app.",
 			details: "Details",
 			hideDetails: "Hide",
 			segmentsTitle: "Parallel Segments",
@@ -15818,15 +15690,17 @@ var translations = {
 				grabDownloadSelected: "Download Selected",
 				filenameLabel: "File Name",
 				filenamePlaceholder: "Enter file name...",
-				folderLabel: "Select Destination Folder",
+				folderLabel: "Device Storage Save Folder",
 				threadsLabel: "Download Threads (Speed Boost)",
 				sizeDetected: "Size",
 				checkingFile: "Checking file & range support...",
 				selectLocalFile: "Import Device File",
-				selectSaveLocation: "Pick Device Save Location",
+				selectSaveLocation: "Pick Exact Save File",
 				saveLocationChosen: "Device file selected",
-				pickerBlockedHint: "Completed files save directly to your Android Download folder.",
-				autoStartNote: "Supports pause/resume and permanent deletion from app storage.",
+				noFolderChosen: "Choose a folder on your device before downloading",
+				folderRequiredError: "Please choose a folder on your device storage first.",
+				pickerBlockedHint: "Files will save to your browser Downloads folder.",
+				autoStartNote: "Supports pause/resume and permanent deletion from device storage.",
 				askNextTimeLabel: "Ask for folder and filename before starting downloads",
 				startDownload: "Start Download",
 				startBatchDownload: "Queue All Downloads",
@@ -15888,11 +15762,14 @@ var translations = {
 			openHome: "گەڕانەوە بۆ سەرەکی",
 			scanPageFiles: "پشکنینی پەڕە بۆ فایلە داگرتنەکان",
 			downloadLinkDetected: "داگرتن زیادکرا بۆ بەشی داگرتنەکانی IMGW",
-			restrictedSiteNotice: "گەڕانی سەرەکی تەنها لە ناو imgytb.blogspot.com دەمێنێتەوە"
+			restrictedSiteNotice: "گەڕانی سەرەکی تەنها لە ناو imgytb.blogspot.com دەمێنێتەوە",
+			searchPlaceholder: "گەڕان لەم ماڵپەڕە...",
+			searchSubmit: "گەڕان لە ماڵپەڕ",
+			clearSearch: "سڕینەوەی گەڕان"
 		},
 		downloads: {
 			title: "داگرتنەکان",
-			subtitle: "داگرتنکاری سادە — فایلەکان لە فۆڵدەری Download پاشەکەوت دەکرێن",
+			subtitle: "پێش داگرتن فۆڵدەرێک لە بیرگەی ئامێرەکەت هەڵبژێرە",
 			addDownload: "داگرتنی نوێ",
 			scanPage: "پشکنینی پەڕە",
 			clearCompleted: "سڕینەوەی تەواوبووەکان",
@@ -15938,14 +15815,17 @@ var translations = {
 			singleStreamBadge: "یەک-تەوژم",
 			storageUsedLabel: "بیرگەی بەکارهاتوو",
 			storageCleanLabel: "بیرگە پاکە (0 B)",
-			folderLabel: "فۆڵدەر",
+			folderLabel: "شوێنی پاشەکەوتکردن",
 			allFolders: "هەموو فۆڵدەرەکان",
 			newFolderPlaceholder: "ناوی فۆڵدەری نوێ...",
 			createFolderBtn: "دروستکردنی فۆڵدەر",
 			deleteFolderBtn: "لابردنی فۆڵدەر",
-			deviceFolderBtn: "بەستنەوەی فۆڵدەری ئامێر",
-			deviceFolderConnected: "فۆڵدەری بەستراو",
-			deviceFolderUnavailable: "هەڵبژاردنی ڕاستەوخۆی فۆڵدەری ئامێر تەنها لە دۆخی سەربەخۆدا کاردەکات؛ فایلەکان لە فۆڵدەری دیاریکراوی IMGW پاشەکەوت دەبن و دەتوانیت بیگوازیتەوە بۆ ئامێر.",
+			chooseFolderBtn: "هەڵبژاردنی فۆڵدەر",
+			changeFolderBtn: "گۆڕینی فۆڵدەر",
+			deviceFolderDefault: "دیاری نەکراوە",
+			deviceFolderBtn: "هەڵبژاردنی فۆڵدەری ئامێر",
+			deviceFolderConnected: "فۆڵدەری هەڵبژێردراو",
+			deviceFolderUnavailable: "هەڵبژاردنی ڕاستەوخۆی فۆڵدەری ئامێر تەنها لە دۆخی سەربەخۆ یان ئەپی ئەندرۆیددا کاردەکات.",
 			details: "وردەکاری",
 			hideDetails: "شاردنەوە",
 			segmentsTitle: "بەشە هاوکاتەکان",
@@ -15985,14 +15865,16 @@ var translations = {
 				grabDownloadSelected: "داگرتنی دیاریکراوەکان",
 				filenameLabel: "ناوی فایل",
 				filenamePlaceholder: "ناوی فایل بنووسە...",
-				folderLabel: "هەڵبژاردنی فۆڵدەر",
+				folderLabel: "فۆڵدەری پاشەکەوتکردن لە بیرگەی ئامێر",
 				threadsLabel: "ژمارەی بەشەکان (خێراتر)",
 				sizeDetected: "قەبارە",
 				checkingFile: "پشکنینی فایل و بەردەوامبوون...",
 				selectLocalFile: "هاوردەکردن لە ئامێرەوە",
-				selectSaveLocation: "شوێنی پاشەکەوتکردن لە ئامێر",
+				selectSaveLocation: "دیاریکردنی شوێنی فایل",
 				saveLocationChosen: "شوێنی فایل دیاریکرا",
-				pickerBlockedHint: "فایلە تەواوبووەکان ڕاستەوخۆ لە فۆڵدەری Download ی ئەندرۆید پاشەکەوت دەکرێن.",
+				noFolderChosen: "پێش داگرتن فۆڵدەرێک لە بیرگەی ئامێر هەڵبژێرە",
+				folderRequiredError: "تکایە سەرەتا فۆڵدەرێک لە بیرگەی ئامێرەکەت هەڵبژێرە.",
+				pickerBlockedHint: "فایلەکان لە فۆڵدەری Downloads ی وێبگەڕەکە پاشەکەوت دەکرێن.",
 				autoStartNote: "پشتگیری وەستاندن/بەردەوامبوون و سڕینەوەی هەمیشەیی دەکات.",
 				askNextTimeLabel: "پێش دەستپێکردن فۆڵدەر و ناو بپرسە",
 				startDownload: "دەستپێکردنی داگرتن",
@@ -16044,8 +15926,9 @@ function App() {
 		url: BUILTIN_HOMEPAGE_URL,
 		links: []
 	});
-	const { downloads, allFolders, activeCount, totalSpeedBytesPerSec, storageStats, linkedDirectory, setLinkedDirectory, startDownload, startBatchDownloads, importLocalFile, pauseDownload, resumeDownload, pauseAll, resumeAll, removeDownload, removeManyDownloads, clearCompleted, clearAll, createFolder, deleteCustomFolder, moveToFolder, moveManyToFolder, renameDownload, computeSha256, saveCompletedToDevice, shareCompletedFile } = useDownloadManager(preferences);
+	const { downloads, activeCount, totalSpeedBytesPerSec, storageStats, isAndroidNative, supportsPcDirectoryPicker, supportsPcSaveFilePicker, selectedDeviceFolder, linkedDirectory, chooseDeviceFolder, startDownload, startBatchDownloads, importLocalFile, pauseDownload, resumeDownload, pauseAll, resumeAll, removeDownload, removeManyDownloads, clearCompleted, clearAll, renameDownload, computeSha256, saveCompletedToDevice, shareCompletedFile } = useDownloadManager(preferences);
 	const t = translations[preferences.language];
+	const canChooseDeviceFolder = isAndroidNative || supportsPcDirectoryPicker;
 	(0, import_react.useEffect)(() => {
 		const root = document.documentElement;
 		if (preferences.theme === "dark") root.classList.add("dark");
@@ -16069,12 +15952,13 @@ function App() {
 		}));
 	}, []);
 	const handleInterceptDownload = (0, import_react.useCallback)((payload) => {
-		const suggestedFolder = suggestFolderForFilename(payload.filename);
-		if (preferences.askBeforeDownload) {
+		const mustPromptForFolder = canChooseDeviceFolder && !selectedDeviceFolder && !linkedDirectory;
+		if (preferences.askBeforeDownload || mustPromptForFolder) {
 			setPendingRequest({
 				url: payload.url,
 				filename: payload.filename,
-				folder: suggestedFolder,
+				deviceFolderName: selectedDeviceFolder?.name || linkedDirectory?.name,
+				deviceFolderUri: selectedDeviceFolder?.uri,
 				mimeType: payload.mimeType,
 				sizeBytes: payload.sizeBytes,
 				fromContentDisposition: payload.fromContentDisposition,
@@ -16086,24 +15970,27 @@ function App() {
 		startDownload({
 			url: payload.url,
 			filename: payload.filename,
-			folder: suggestedFolder,
+			deviceFolderName: selectedDeviceFolder?.name || linkedDirectory?.name,
+			deviceFolderUri: selectedDeviceFolder?.uri,
 			mimeType: payload.mimeType,
 			totalBytes: payload.sizeBytes ?? null
 		});
 		showToast(t.browser.downloadLinkDetected);
 		if (preferences.autoOpenDownloads) setActiveTab("downloads");
 	}, [
+		canChooseDeviceFolder,
+		linkedDirectory,
 		preferences.askBeforeDownload,
 		preferences.autoOpenDownloads,
-		startDownload,
+		selectedDeviceFolder,
 		showToast,
+		startDownload,
 		t.browser.downloadLinkDetected
 	]);
 	const handleScanPageLinks = (0, import_react.useCallback)((pageUrl, detectedLinks) => {
 		setPendingRequest({
 			url: "",
 			filename: "",
-			folder: "games",
 			source: "manual",
 			initialMode: "grab",
 			grabPageUrl: pageUrl,
@@ -16114,7 +16001,8 @@ function App() {
 		startDownload({
 			url: params.url,
 			filename: params.filename,
-			folder: params.folder,
+			deviceFolderName: params.deviceFolderName,
+			deviceFolderUri: params.deviceFolderUri,
 			totalBytes: params.totalBytes,
 			mimeType: params.mimeType,
 			acceptRanges: params.acceptRanges,
@@ -16130,8 +16018,8 @@ function App() {
 		startDownload,
 		t.browser.downloadLinkDetected
 	]);
-	const handleConfirmBatch = (0, import_react.useCallback)((items) => {
-		startBatchDownloads(items);
+	const handleConfirmBatch = (0, import_react.useCallback)((items, directoryHandle) => {
+		startBatchDownloads(items, directoryHandle);
 		showToast(t.browser.downloadLinkDetected);
 		if (preferences.autoOpenDownloads || activeTab === "downloads") setActiveTab("downloads");
 	}, [
@@ -16145,7 +16033,6 @@ function App() {
 		setPendingRequest({
 			url: "",
 			filename: "",
-			folder: "games",
 			source: "manual",
 			initialMode: "single"
 		});
@@ -16173,12 +16060,14 @@ function App() {
 					}),
 					activeTab === "downloads" && /* @__PURE__ */ (0, import_jsx_runtime.jsx)(DownloadsView, {
 						downloads,
-						folders: allFolders,
 						storageStats,
 						totalSpeedBytesPerSec,
+						selectedDeviceFolder,
+						canChooseDeviceFolder,
 						t,
 						onAddNew: handleOpenManualDownloadModal,
 						onScanPage: () => handleScanPageLinks(homePageContext.url, homePageContext.links),
+						onChooseDeviceFolder: chooseDeviceFolder,
 						onPause: pauseDownload,
 						onResume: resumeDownload,
 						onPauseAll: pauseAll,
@@ -16188,10 +16077,6 @@ function App() {
 						onSaveToDevice: saveCompletedToDevice,
 						onShareFile: shareCompletedFile,
 						onClearCompleted: clearCompleted,
-						onCreateFolder: createFolder,
-						onDeleteFolder: deleteCustomFolder,
-						onMoveToFolder: moveToFolder,
-						onMoveManyToFolder: moveManyToFolder,
 						onRenameDownload: renameDownload,
 						onComputeSha256: computeSha256
 					}),
@@ -16214,13 +16099,15 @@ function App() {
 			/* @__PURE__ */ (0, import_jsx_runtime.jsx)(DownloadPromptModal, {
 				request: pendingRequest,
 				askBeforeDownload: preferences.askBeforeDownload,
-				folders: allFolders,
+				isAndroidNative,
+				supportsPcDirectoryPicker,
+				supportsPcSaveFilePicker,
+				selectedDeviceFolder,
 				linkedDirectory,
 				t,
 				onClose: () => setPendingRequest(null),
 				onToggleAskNextTime: (val) => updatePreferences({ askBeforeDownload: val }),
-				onCreateFolder: createFolder,
-				onLinkDirectory: setLinkedDirectory,
+				onChooseDeviceFolder: chooseDeviceFolder,
 				onConfirmDownload: handleConfirmDownload,
 				onConfirmBatch: handleConfirmBatch,
 				onImportLocalFile: importLocalFile

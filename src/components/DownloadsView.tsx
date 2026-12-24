@@ -11,12 +11,9 @@ import {
   FileAudio,
   FileText,
   FileVideo,
-  Folder,
   FolderDown,
-  FolderPlus,
+  FolderOpen,
   HardDrive,
-  Layers,
-  List,
   Pause,
   Pencil,
   Play,
@@ -31,28 +28,27 @@ import {
   Trash2,
 } from 'lucide-react';
 import {useMemo, useState} from 'react';
-import type {BuiltInFolderId, Translations} from '../i18n/translations';
+import type {Translations} from '../i18n/translations';
 import type {
   DownloadFilterStatus,
   DownloadItem,
   DownloadSortBy,
-  FolderItem,
+  SelectedDeviceFolder,
 } from '../types/app';
-import {
-  filterAndSortDownloads,
-  formatEta,
-} from '../utils/downloadLogic';
+import {filterAndSortDownloads, formatEta} from '../utils/downloadLogic';
 import type {AppStorageStats} from '../utils/downloadStore';
 import {formatBytes, formatSpeed} from '../utils/urlRules';
 
 interface DownloadsViewProps {
   downloads: DownloadItem[];
-  folders: FolderItem[];
   storageStats: AppStorageStats;
   totalSpeedBytesPerSec: number;
+  selectedDeviceFolder: SelectedDeviceFolder | null;
+  canChooseDeviceFolder: boolean;
   t: Translations;
   onAddNew: () => void;
   onScanPage: () => void;
+  onChooseDeviceFolder: () => Promise<SelectedDeviceFolder | null>;
   onPause: (id: string) => void;
   onResume: (id: string) => void;
   onPauseAll: () => void;
@@ -62,19 +58,18 @@ interface DownloadsViewProps {
   onSaveToDevice: (item: DownloadItem) => Promise<boolean>;
   onShareFile: (item: DownloadItem) => Promise<boolean>;
   onClearCompleted: () => Promise<void>;
-  onCreateFolder: (name: string) => FolderItem | null;
-  onDeleteFolder: (folderId: string) => void;
-  onMoveToFolder: (downloadId: string, folderId: string) => void;
-  onMoveManyToFolder: (ids: string[], folderId: string) => void;
   onRenameDownload: (downloadId: string, newName: string) => void;
   onComputeSha256: (downloadId: string) => Promise<string | null>;
 }
 
-type ViewMode = 'list' | 'folders';
-
 function FileTypeIcon({filename}: {filename: string}) {
   const lower = filename.toLowerCase();
-  if (lower.endsWith('.apk') || lower.endsWith('.xapk') || lower.endsWith('.apks') || lower.endsWith('.ipa')) {
+  if (
+    lower.endsWith('.apk') ||
+    lower.endsWith('.xapk') ||
+    lower.endsWith('.apks') ||
+    lower.endsWith('.ipa')
+  ) {
     return <Smartphone className="h-5 w-5" />;
   }
   if (
@@ -108,12 +103,14 @@ function FileTypeIcon({filename}: {filename: string}) {
 
 export function DownloadsView({
   downloads,
-  folders,
   storageStats,
   totalSpeedBytesPerSec,
+  selectedDeviceFolder,
+  canChooseDeviceFolder,
   t,
   onAddNew,
   onScanPage,
+  onChooseDeviceFolder,
   onPause,
   onResume,
   onPauseAll,
@@ -123,18 +120,12 @@ export function DownloadsView({
   onSaveToDevice,
   onShareFile,
   onClearCompleted,
-  onCreateFolder,
-  onDeleteFolder,
-  onMoveToFolder,
-  onMoveManyToFolder,
   onRenameDownload,
   onComputeSha256,
 }: DownloadsViewProps) {
   const [statusFilter, setStatusFilter] = useState<DownloadFilterStatus>('all');
-  const [folderFilter, setFolderFilter] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [sortBy, setSortBy] = useState<DownloadSortBy>('newest');
-  const [viewMode, setViewMode] = useState<ViewMode>('list');
 
   const [selectMode, setSelectMode] = useState(false);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
@@ -143,8 +134,6 @@ export function DownloadsView({
   const [hashingId, setHashingId] = useState<string | null>(null);
   const [editingNameId, setEditingNameId] = useState<string | null>(null);
   const [editingNameValue, setEditingNameValue] = useState('');
-  const [showNewFolderForm, setShowNewFolderForm] = useState(false);
-  const [newFolderInput, setNewFolderInput] = useState('');
 
   const supportsWebShare =
     typeof navigator !== 'undefined' && typeof navigator.share === 'function';
@@ -159,40 +148,15 @@ export function DownloadsView({
     return {active, paused, completed, failed, total: downloads.length};
   }, [downloads]);
 
-  const folderSummaries = useMemo(() => {
-    return folders.map((f) => {
-      const items = downloads.filter((d) => d.folder === f.id);
-      const totalSize = items.reduce(
-        (sum, i) => sum + (i.totalBytes ?? i.downloadedBytes),
-        0
-      );
-      return {
-        folder: f,
-        count: items.length,
-        totalSize,
-      };
-    });
-  }, [downloads, folders]);
-
   const filteredDownloads = useMemo(
     () =>
       filterAndSortDownloads(downloads, {
         statusFilter,
-        folderFilter,
         searchQuery,
         sortBy,
       }),
-    [downloads, folderFilter, searchQuery, sortBy, statusFilter]
+    [downloads, searchQuery, sortBy, statusFilter]
   );
-
-  const getFolderName = (folderId: string): string => {
-    const found = folders.find((f) => f.id === folderId);
-    if (!found) return folderId;
-    if (found.isBuiltIn) {
-      return t.downloads.folders[found.id as BuiltInFolderId] ?? found.name;
-    }
-    return found.name;
-  };
 
   const getStatusDisplay = (item: DownloadItem) => {
     switch (item.status) {
@@ -229,20 +193,14 @@ export function DownloadsView({
     }
   };
 
-  const handleCreateFolderSubmit = () => {
-    const created = onCreateFolder(newFolderInput);
-    if (created) {
-      setNewFolderInput('');
-      setShowNewFolderForm(false);
-      setFolderFilter(created.id);
-    }
-  };
-
   const handleCopyUrl = async (item: DownloadItem) => {
     try {
       await navigator.clipboard.writeText(item.url);
       setCopiedId(item.id);
-      setTimeout(() => setCopiedId((prev) => (prev === item.id ? null : prev)), 1800);
+      setTimeout(
+        () => setCopiedId((prev) => (prev === item.id ? null : prev)),
+        1800
+      );
     } catch {
       // ignore clipboard errors
     }
@@ -351,7 +309,7 @@ export function DownloadsView({
         </div>
       </div>
 
-      {/* Live Engine & App Storage Status Strip */}
+      {/* Live Engine, Storage & Device Folder Strip */}
       <div className="mt-4 grid grid-cols-1 gap-3 rounded-2xl border border-slate-200 bg-white p-3.5 dark:border-slate-800 dark:bg-slate-900 sm:grid-cols-3">
         <div className="flex items-center gap-3">
           <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
@@ -370,18 +328,34 @@ export function DownloadsView({
           </div>
         </div>
 
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
-            <CheckCircle2 className="h-4 w-4" />
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600 dark:bg-emerald-950/60 dark:text-emerald-400">
+              <FolderOpen className="h-4 w-4" />
+            </div>
+            <div className="min-w-0">
+              <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                {t.downloads.folderLabel}
+              </p>
+              <p
+                dir="ltr"
+                className="truncate text-sm font-bold text-slate-900 dark:text-slate-100"
+              >
+                {selectedDeviceFolder?.name || t.downloads.deviceFolderDefault}
+              </p>
+            </div>
           </div>
-          <div className="min-w-0">
-            <p className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
-              {t.downloads.filterCompleted}
-            </p>
-            <p className="font-mono-tabular text-sm font-bold text-slate-900 dark:text-slate-100">
-              {counts.completed} / {counts.total}
-            </p>
-          </div>
+          {canChooseDeviceFolder && (
+            <button
+              type="button"
+              onClick={() => void onChooseDeviceFolder()}
+              className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+            >
+              {selectedDeviceFolder
+                ? t.downloads.changeFolderBtn
+                : t.downloads.chooseFolderBtn}
+            </button>
+          )}
         </div>
 
         <div className="flex items-center gap-3">
@@ -410,43 +384,22 @@ export function DownloadsView({
           <span className="text-xs font-bold text-sky-800 dark:text-sky-200">
             {selectedIds.size} {t.downloads.selectedCount}
           </span>
-          <div className="flex flex-wrap items-center gap-2">
-            <select
-              aria-label={t.downloads.moveSelected}
-              defaultValue=""
-              onChange={(e) => {
-                if (!e.target.value) return;
-                onMoveManyToFolder(Array.from(selectedIds), e.target.value);
-                e.target.value = '';
-              }}
-              className="min-h-[38px] rounded-xl border border-sky-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <option value="" disabled>
-                {t.downloads.moveSelected}...
-              </option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {getFolderName(f.id)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={async () => {
-                await onRemoveMany(Array.from(selectedIds));
-                setSelectedIds(new Set());
-                setSelectMode(false);
-              }}
-              className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>{t.downloads.deleteSelected}</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={async () => {
+              await onRemoveMany(Array.from(selectedIds));
+              setSelectedIds(new Set());
+              setSelectMode(false);
+            }}
+            className="flex min-h-[38px] items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            <span>{t.downloads.deleteSelected}</span>
+          </button>
         </div>
       )}
 
-      {/* Search, Sort, View Mode & Filters */}
+      {/* Search, Sort & Status Filters */}
       <div className="mt-4 flex flex-col gap-3">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <div className="flex min-w-0 flex-1 items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 dark:border-slate-800 dark:bg-slate-900">
@@ -461,179 +414,47 @@ export function DownloadsView({
             />
           </div>
 
-          <div className="flex items-center justify-between gap-2 sm:justify-end">
-            <select
-              aria-label={t.downloads.sortLabel}
-              value={sortBy}
-              onChange={(e) => setSortBy(e.target.value as DownloadSortBy)}
-              className="min-h-[40px] flex-1 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none sm:flex-initial dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <option value="newest">{t.downloads.sortNewest}</option>
-              <option value="name">{t.downloads.sortName}</option>
-              <option value="size">{t.downloads.sortSize}</option>
-              <option value="progress">{t.downloads.sortProgress}</option>
-            </select>
-
-            <div className="inline-flex shrink-0 rounded-xl border border-slate-200 bg-white p-0.5 dark:border-slate-800 dark:bg-slate-900">
-              <button
-                type="button"
-                onClick={() => setViewMode('list')}
-                aria-label={t.downloads.viewList}
-                className={`flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ${
-                  viewMode === 'list'
-                    ? 'bg-sky-600 text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <List className="h-3.5 w-3.5" />
-                <span>{t.downloads.viewList}</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => setViewMode('folders')}
-                aria-label={t.downloads.viewFolders}
-                className={`flex min-h-[36px] items-center gap-1 rounded-lg px-2.5 text-xs font-semibold ${
-                  viewMode === 'folders'
-                    ? 'bg-sky-600 text-white'
-                    : 'text-slate-600 dark:text-slate-400'
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5" />
-                <span>{t.downloads.viewFolders}</span>
-              </button>
-            </div>
-          </div>
+          <select
+            aria-label={t.downloads.sortLabel}
+            value={sortBy}
+            onChange={(e) => setSortBy(e.target.value as DownloadSortBy)}
+            className="min-h-[40px] rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
+          >
+            <option value="newest">{t.downloads.sortNewest}</option>
+            <option value="name">{t.downloads.sortName}</option>
+            <option value="size">{t.downloads.sortSize}</option>
+            <option value="progress">{t.downloads.sortProgress}</option>
+          </select>
         </div>
 
-        {/* Status Filter Tabs */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex flex-wrap items-center gap-1 rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/80">
-            {(
-              [
-                ['all', t.downloads.filterAll],
-                ['active', t.downloads.filterActive],
-                ['paused', t.downloads.filterPaused],
-                ['completed', t.downloads.filterCompleted],
-                ['failed', t.downloads.filterFailed],
-              ] as Array<[DownloadFilterStatus, string]>
-            ).map(([mode, label]) => {
-              const active = statusFilter === mode;
-              return (
-                <button
-                  key={mode}
-                  type="button"
-                  onClick={() => setStatusFilter(mode)}
-                  className={`min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
-                    active
-                      ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
-                  }`}
-                >
-                  {label}
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Folder Filter Dropdown + Quick Create */}
-          <div className="flex items-center gap-1.5">
-            <select
-              aria-label={t.downloads.folderLabel}
-              value={folderFilter}
-              onChange={(e) => setFolderFilter(e.target.value)}
-              className="min-h-[38px] rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 outline-none dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200"
-            >
-              <option value="all">{t.downloads.allFolders}</option>
-              {folders.map((f) => (
-                <option key={f.id} value={f.id}>
-                  {getFolderName(f.id)}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={() => setShowNewFolderForm((v) => !v)}
-              aria-label={t.downloads.createFolderBtn}
-              className="flex min-h-[38px] items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-sky-600 hover:bg-slate-50 dark:border-slate-800 dark:bg-slate-900 dark:text-sky-400"
-            >
-              <FolderPlus className="h-4 w-4" />
-            </button>
-          </div>
-        </div>
-
-        {showNewFolderForm && (
-          <div className="flex items-center gap-2 rounded-xl border border-slate-200 bg-white p-2.5 dark:border-slate-800 dark:bg-slate-900">
-            <input
-              type="text"
-              value={newFolderInput}
-              onChange={(e) => setNewFolderInput(e.target.value)}
-              placeholder={t.downloads.newFolderPlaceholder}
-              aria-label={t.downloads.newFolderPlaceholder}
-              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 outline-none focus:border-sky-500 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            />
-            <button
-              type="button"
-              onClick={handleCreateFolderSubmit}
-              disabled={!newFolderInput.trim()}
-              className="min-h-[38px] rounded-lg bg-sky-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-sky-700 disabled:opacity-50"
-            >
-              {t.downloads.createFolderBtn}
-            </button>
-          </div>
-        )}
-      </div>
-
-      {/* Folders Browser View */}
-      {viewMode === 'folders' && (
-        <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
-          {folderSummaries.map(({folder, count, totalSize}) => {
-            const active = folderFilter === folder.id;
+        <div className="inline-flex flex-wrap items-center gap-1 self-start rounded-xl bg-slate-200/70 p-1 dark:bg-slate-800/80">
+          {(
+            [
+              ['all', t.downloads.filterAll],
+              ['active', t.downloads.filterActive],
+              ['paused', t.downloads.filterPaused],
+              ['completed', t.downloads.filterCompleted],
+              ['failed', t.downloads.filterFailed],
+            ] as Array<[DownloadFilterStatus, string]>
+          ).map(([mode, label]) => {
+            const active = statusFilter === mode;
             return (
-              <div
-                key={folder.id}
-                className={`flex flex-col justify-between rounded-2xl border p-3.5 transition-colors ${
+              <button
+                key={mode}
+                type="button"
+                onClick={() => setStatusFilter(mode)}
+                className={`min-h-[34px] whitespace-nowrap rounded-lg px-3 py-1 text-xs font-semibold transition-colors ${
                   active
-                    ? 'border-sky-600 bg-sky-50/70 dark:border-sky-400 dark:bg-sky-950/30'
-                    : 'border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900'
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-900 dark:text-slate-100'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100'
                 }`}
               >
-                <button
-                  type="button"
-                  onClick={() => {
-                    setFolderFilter(folder.id);
-                    setViewMode('list');
-                  }}
-                  className="flex flex-col items-start text-start"
-                >
-                  <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600 dark:bg-sky-950/60 dark:text-sky-400">
-                    <Folder className="h-5 w-5" />
-                  </div>
-                  <span className="mt-2.5 truncate text-sm font-bold text-slate-900 dark:text-slate-100">
-                    {getFolderName(folder.id)}
-                  </span>
-                  <span className="mt-0.5 font-mono-tabular text-xs text-slate-500 dark:text-slate-400">
-                    {count} · {formatBytes(totalSize)}
-                  </span>
-                </button>
-                {!folder.isBuiltIn && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (folderFilter === folder.id) {
-                        setFolderFilter('all');
-                      }
-                      onDeleteFolder(folder.id);
-                    }}
-                    className="mt-2 self-end text-[11px] font-semibold text-rose-600 hover:underline dark:text-rose-400"
-                  >
-                    {t.downloads.deleteFolderBtn}
-                  </button>
-                )}
-              </div>
+                {label}
+              </button>
             );
           })}
         </div>
-      )}
+      </div>
 
       {/* Download List or Empty State */}
       {filteredDownloads.length === 0 ? (
@@ -719,10 +540,6 @@ export function DownloadsView({
                     </h3>
 
                     <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-medium text-slate-700 dark:text-slate-300">
-                        {getFolderName(item.folder)}
-                      </span>
-                      <span aria-hidden="true">·</span>
                       <span className="font-mono-tabular">
                         {item.status === 'completed'
                           ? formatBytes(item.totalBytes ?? item.downloadedBytes)
@@ -763,12 +580,15 @@ export function DownloadsView({
                           · {t.downloads.resumableBadge}
                         </span>
                       )}
-                      {item.deviceFolderName && item.status === 'completed' && (
+                      {item.deviceFolderName && (
                         <span
                           dir="ltr"
-                          className="truncate text-[11px] font-medium text-slate-500 dark:text-slate-400"
+                          className="inline-flex max-w-full items-center gap-1 truncate text-[11px] font-medium text-slate-500 dark:text-slate-400"
                         >
-                          · {item.deviceFolderName}
+                          <FolderOpen className="h-3 w-3 shrink-0" />
+                          <span className="truncate">
+                            {item.deviceFolderName}
+                          </span>
                         </span>
                       )}
                       {item.errorMessage && (
@@ -847,71 +667,46 @@ export function DownloadsView({
                       </div>
                     </div>
 
-                    {/* Move to Folder + Rename */}
-                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor={`move-folder-${item.id}`}
-                          className="block font-semibold text-slate-700 dark:text-slate-200"
-                        >
-                          {t.downloads.moveToFolderLabel}
-                        </label>
-                        <select
-                          id={`move-folder-${item.id}`}
-                          value={item.folder}
-                          onChange={(e) =>
-                            onMoveToFolder(item.id, e.target.value)
-                          }
-                          className="mt-1 w-full rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-800 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                        >
-                          {folders.map((f) => (
-                            <option key={f.id} value={f.id}>
-                              {getFolderName(f.id)}
-                            </option>
-                          ))}
-                        </select>
-                      </div>
-
-                      <div>
-                        <span className="block font-semibold text-slate-700 dark:text-slate-200">
-                          {t.downloads.renameLabel}
-                        </span>
-                        {editingNameId === item.id ? (
-                          <div className="mt-1 flex items-center gap-1.5">
-                            <input
-                              type="text"
-                              dir="ltr"
-                              value={editingNameValue}
-                              onChange={(e) =>
-                                setEditingNameValue(e.target.value)
-                              }
-                              className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onRenameDownload(item.id, editingNameValue);
-                                setEditingNameId(null);
-                              }}
-                              className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white"
-                            >
-                              {t.downloads.renameSave}
-                            </button>
-                          </div>
-                        ) : (
+                    {/* Rename */}
+                    <div>
+                      <span className="block font-semibold text-slate-700 dark:text-slate-200">
+                        {t.downloads.renameLabel}
+                      </span>
+                      {editingNameId === item.id ? (
+                        <div className="mt-1 flex items-center gap-1.5">
+                          <input
+                            type="text"
+                            dir="ltr"
+                            value={editingNameValue}
+                            onChange={(e) =>
+                              setEditingNameValue(e.target.value)
+                            }
+                            className="min-w-0 flex-1 rounded-lg border border-slate-200 bg-white px-2 py-1 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+                          />
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingNameId(item.id);
-                              setEditingNameValue(item.filename);
+                              onRenameDownload(item.id, editingNameValue);
+                              setEditingNameId(null);
                             }}
-                            className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                            className="rounded-lg bg-sky-600 px-2.5 py-1 text-[11px] font-semibold text-white"
                           >
-                            <Pencil className="h-3 w-3" />
-                            <span>{t.downloads.renameLabel}</span>
+                            {t.downloads.renameSave}
                           </button>
-                        )}
-                      </div>
+                        </div>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setEditingNameId(item.id);
+                            setEditingNameValue(item.filename);
+                          }}
+                          className="mt-1 flex w-full items-center justify-center gap-1.5 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200"
+                        >
+                          <Pencil className="h-3 w-3" />
+                          <span>{t.downloads.renameLabel}</span>
+                        </button>
+                      )}
                     </div>
 
                     {/* SHA-256 Verification */}
@@ -954,7 +749,9 @@ export function DownloadsView({
                   <button
                     type="button"
                     onClick={() =>
-                      setExpandedId((prev) => (prev === item.id ? null : item.id))
+                      setExpandedId((prev) =>
+                        prev === item.id ? null : item.id
+                      )
                     }
                     className="flex min-h-[38px] items-center gap-1 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800"
                   >
@@ -1009,7 +806,7 @@ export function DownloadsView({
                       </button>
                     )}
 
-                    {item.status === 'completed' && (
+                    {item.status === 'completed' && !item.isNativeAndroid && (
                       <>
                         <button
                           type="button"

@@ -62,29 +62,44 @@ public final class ImgwApiHandler {
         }
     }
 
-    private static final class ResolvedTarget {
-        String resolvedUrl;
-        Map<String, String> extraHeaders = new HashMap<>();
-        String filename;
-        boolean fromContentDisposition;
-        String contentType;
-        Long sizeBytes;
-        boolean acceptRanges;
-        String etag = "";
-        int statusCode = 200;
-        boolean isHtmlPage;
+    public static final class ResolvedTarget {
+        public String resolvedUrl;
+        public Map<String, String> extraHeaders = new HashMap<>();
+        public String filename;
+        public boolean fromContentDisposition;
+        public String contentType;
+        public Long sizeBytes;
+        public boolean acceptRanges;
+        public String etag = "";
+        public int statusCode = 200;
+        public boolean isHtmlPage;
     }
 
-    private static final class FetchResult {
-        final HttpURLConnection conn;
-        final String finalUrl;
-        final String cookies;
+    public static final class FetchResult {
+        public final HttpURLConnection conn;
+        public final String finalUrl;
+        public final String cookies;
 
         FetchResult(HttpURLConnection conn, String finalUrl, String cookies) {
             this.conn = conn;
             this.finalUrl = finalUrl;
             this.cookies = cookies;
         }
+    }
+
+    public static ResolvedTarget resolveForNativeDownload(String rawUrl) throws Exception {
+        if (!isValidExternalUrl(rawUrl)) {
+            throw new IOException("Invalid or blocked URL");
+        }
+        return resolveRealDownloadTarget(rawUrl);
+    }
+
+    public static FetchResult openDownloadConnection(ResolvedTarget resolved, long resumeFromByte) throws Exception {
+        Map<String, String> headers = new HashMap<>(resolved.extraHeaders);
+        if (resumeFromByte > 0 && resolved.acceptRanges) {
+            headers.put("Range", "bytes=" + resumeFromByte + "-");
+        }
+        return openWithRedirects(resolved.resolvedUrl, "GET", headers, 25000, 60000, 8);
     }
 
     public static boolean shouldIntercept(WebResourceRequest request) {
@@ -281,7 +296,8 @@ public final class ImgwApiHandler {
                 }
             }
         }
-        if (clientRange != null && !clientRange.trim().isEmpty()) {
+        if (clientRange != null && !clientRange.trim().isEmpty()
+            && clientRange.trim().matches("(?i)^bytes=\\d+-\\d*$")) {
             headers.put("Range", clientRange.trim());
         }
 
@@ -291,7 +307,8 @@ public final class ImgwApiHandler {
         String contentDisp = headerOrEmpty(res.conn, "Content-Disposition");
 
         if (contentType.toLowerCase(Locale.US).contains("text/html")
-            && !contentDisp.toLowerCase(Locale.US).contains("attachment")) {
+            && !contentDisp.toLowerCase(Locale.US).contains("attachment")
+            && !downloadName.matches("(?i).*\\.(html?|txt)$")) {
             res.conn.disconnect();
             return jsonError(422, "Upstream returned an HTML page instead of the target file.");
         }
@@ -309,8 +326,11 @@ public final class ImgwApiHandler {
 
         String upstreamRange = headerOrEmpty(res.conn, "Content-Range");
         if (!upstreamRange.isEmpty()) outHeaders.put("Content-Range", upstreamRange);
+        String contentEncoding = headerOrEmpty(res.conn, "Content-Encoding").toLowerCase(Locale.US).trim();
         String upstreamLen = headerOrEmpty(res.conn, "Content-Length");
-        if (!upstreamLen.isEmpty()) outHeaders.put("Content-Length", upstreamLen);
+        if (!upstreamLen.isEmpty() && (contentEncoding.isEmpty() || "identity".equals(contentEncoding))) {
+            outHeaders.put("Content-Length", upstreamLen);
+        }
         String acceptRanges = headerOrEmpty(res.conn, "Accept-Ranges");
         if (!acceptRanges.isEmpty()) outHeaders.put("Accept-Ranges", acceptRanges);
 
@@ -417,6 +437,12 @@ public final class ImgwApiHandler {
 
         FetchResult res = openWithRedirects(candidateUrl, "GET", reqHeaders, 15000, 15000, 8);
         int status = res.conn.getResponseCode();
+        if (status == 403 || status == 405 || status == 416) {
+            res.conn.disconnect();
+            Map<String, String> plainHeaders = new HashMap<>(extraHeaders);
+            res = openWithRedirects(candidateUrl, "GET", plainHeaders, 15000, 15000, 8);
+            status = res.conn.getResponseCode();
+        }
         String finalUrl = res.finalUrl;
         String contentType = headerOrEmpty(res.conn, "Content-Type");
         String contentDisp = headerOrEmpty(res.conn, "Content-Disposition");
@@ -526,9 +552,11 @@ public final class ImgwApiHandler {
             conn.setConnectTimeout(connectTimeoutMs);
             conn.setReadTimeout(readTimeoutMs);
             conn.setRequestProperty("User-Agent", DEFAULT_USER_AGENT);
+            conn.setRequestProperty("Accept-Encoding", "identity");
             if (headers != null) {
                 for (Map.Entry<String, String> entry : headers.entrySet()) {
-                    if (!"Cookie".equalsIgnoreCase(entry.getKey())) {
+                    if (!"Cookie".equalsIgnoreCase(entry.getKey())
+                        && !"Accept-Encoding".equalsIgnoreCase(entry.getKey())) {
                         conn.setRequestProperty(entry.getKey(), entry.getValue());
                     }
                 }
@@ -1060,7 +1088,14 @@ public final class ImgwApiHandler {
         String mime = contentTypeHeader != null && contentTypeHeader.contains(";")
             ? contentTypeHeader.substring(0, contentTypeHeader.indexOf(';')).trim()
             : (contentTypeHeader != null && !contentTypeHeader.isEmpty() ? contentTypeHeader : "application/octet-stream");
-        return new WebResourceResponse(mime, "UTF-8", status, reason, headers, stream);
+        String lowerMime = mime.toLowerCase(Locale.US);
+        boolean isText = lowerMime.startsWith("text/")
+            || "application/json".equals(lowerMime)
+            || "application/javascript".equals(lowerMime)
+            || "application/xml".equals(lowerMime)
+            || lowerMime.endsWith("+json")
+            || lowerMime.endsWith("+xml");
+        return new WebResourceResponse(mime, isText ? "UTF-8" : null, status, reason, headers, stream);
     }
 
     private static String reasonPhrase(int status) {

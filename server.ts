@@ -78,6 +78,7 @@ async function resolveRealDownloadTarget(
 
     const combinedHeaders: Record<string, string> = {
       'User-Agent': DEFAULT_USER_AGENT,
+      'Accept-Encoding': 'identity',
       ...extraHeaders,
     };
 
@@ -113,6 +114,23 @@ async function resolveRealDownloadTarget(
           Range: 'bytes=0-0',
         },
       });
+      if (
+        upstream.status === 403 ||
+        upstream.status === 405 ||
+        upstream.status === 416
+      ) {
+        try {
+          await upstream.body?.cancel();
+        } catch {
+          // ignore
+        }
+        upstream = await fetch(check.url.toString(), {
+          method: 'GET',
+          redirect: 'follow',
+          signal,
+          headers: combinedHeaders,
+        });
+      }
     }
 
     const finalUrl = upstream.url || check.url.toString();
@@ -951,6 +969,7 @@ async function createApp() {
 
       const upstreamHeaders: Record<string, string> = {
         'User-Agent': DEFAULT_USER_AGENT,
+        'Accept-Encoding': 'identity',
         ...resolved.extraHeaders,
       };
       const requestedRange =
@@ -1007,6 +1026,11 @@ async function createApp() {
       }
 
       const contentLength = upstream.headers.get('content-length');
+      const contentEncoding = (
+        upstream.headers.get('content-encoding') || ''
+      )
+        .toLowerCase()
+        .trim();
       const contentRange = upstream.headers.get('content-range');
       const acceptRanges = upstream.headers.get('accept-ranges');
       const etag = upstream.headers.get('etag');
@@ -1020,7 +1044,10 @@ async function createApp() {
       res.status(upstream.status);
       res.setHeader('Content-Type', contentType);
       res.setHeader('Cache-Control', 'no-store');
-      if (contentLength) {
+      if (
+        contentLength &&
+        (!contentEncoding || contentEncoding === 'identity')
+      ) {
         res.setHeader('Content-Length', contentLength);
       }
       if (contentRange) {
