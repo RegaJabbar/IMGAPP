@@ -1,6 +1,6 @@
 {
   "name": "IMGW",
-  "description": "IMGW 0.1 beta — Mobile-first in-app browser and download manager for iMobile Gaming.",
+  "description": "IMGW 1.0.0 — Mobile-first in-app browser and download manager for iMobile Gaming.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

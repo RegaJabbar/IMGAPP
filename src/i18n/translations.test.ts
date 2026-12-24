@@ -21,5 +21,6 @@ test('English and Kurdish translations share identical keys with non-empty value
   assert.deepEqual(kuKeys, enKeys);
   assert.equal(translations.en.appName, 'IMGW');
   assert.equal(translations.ku.appName, 'IMGW');
-  assert.match(translations.en.versionLabel, /0\.1 beta/i);
+  assert.match(translations.en.versionLabel, /1\.0\.0/);
+  assert.match(translations.ku.versionLabel, /1\.0\.0/);
 });

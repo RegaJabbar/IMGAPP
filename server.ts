@@ -639,7 +639,7 @@ async function createApp() {
   app.disable('x-powered-by');
 
   app.get('/api/health', (_req: Request, res: Response) => {
-    res.json({ok: true, app: 'IMGW', version: '0.1 beta'});
+    res.json({ok: true, app: 'IMGW', version: '1.0.0'});
   });
 
   app.get('/api/browser/asset', async (req: Request, res: Response) => {

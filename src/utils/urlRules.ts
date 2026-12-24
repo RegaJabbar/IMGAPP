@@ -146,6 +146,23 @@ export function extractHomeSearchQuery(urlString: string): string {
   return '';
 }
 
+export function addRecentSearch(
+  history: string[],
+  query: string,
+  maxItems = 6
+): string[] {
+  const trimmed = query.trim();
+  if (!trimmed) return history.slice(0, maxItems);
+  const lower = trimmed.toLowerCase();
+  const deduped = history.filter((item) => item.trim().toLowerCase() !== lower);
+  return [trimmed, ...deduped].slice(0, Math.max(1, maxItems));
+}
+
+export function removeRecentSearch(history: string[], query: string): string[] {
+  const lower = query.trim().toLowerCase();
+  return history.filter((item) => item.trim().toLowerCase() !== lower);
+}
+
 export function normalizeUserInputUrl(input: string): string {
   const trimmed = input.trim();
   if (!trimmed) return 'https://imgytb.blogspot.com/';

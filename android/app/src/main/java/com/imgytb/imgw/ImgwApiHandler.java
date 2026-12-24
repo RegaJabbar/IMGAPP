@@ -126,7 +126,7 @@ public final class ImgwApiHandler {
                     return jsonResponse(200, new JSONObject()
                         .put("ok", true)
                         .put("app", "IMGW")
-                        .put("version", "0.1 beta")
+                        .put("version", "1.0.0")
                         .put("nativeAndroid", true)
                         .toString());
                 case "/api/browser/asset":

@@ -27,7 +27,11 @@ export interface Translations {
     restrictedSiteNotice: string;
     searchPlaceholder: string;
     searchSubmit: string;
+    searchButton: string;
     clearSearch: string;
+    recentSearches: string;
+    clearRecent: string;
+    removeRecent: string;
   };
   downloads: {
     title: string;
@@ -176,7 +180,7 @@ export interface Translations {
 export const translations: Record<LanguageCode, Translations> = {
   en: {
     appName: 'IMGW',
-    versionLabel: 'Version 0.1 beta',
+    versionLabel: 'Version 1.0.0',
     tabs: {
       home: 'Home',
       downloads: 'Downloads',
@@ -199,7 +203,11 @@ export const translations: Record<LanguageCode, Translations> = {
       restrictedSiteNotice: 'Home browsing stays inside imgytb.blogspot.com',
       searchPlaceholder: 'Search this site...',
       searchSubmit: 'Search site',
+      searchButton: 'Search',
       clearSearch: 'Clear search',
+      recentSearches: 'Recent searches',
+      clearRecent: 'Clear',
+      removeRecent: 'Remove search',
     },
     downloads: {
       title: 'Downloads',
@@ -358,7 +366,7 @@ export const translations: Record<LanguageCode, Translations> = {
   },
   ku: {
     appName: 'IMGW',
-    versionLabel: 'وەشانی 0.1 بێتا',
+    versionLabel: 'وەشانی 1.0.0',
     tabs: {
       home: 'سەرەکی',
       downloads: 'داگرتنەکان',
@@ -381,7 +389,11 @@ export const translations: Record<LanguageCode, Translations> = {
       restrictedSiteNotice: 'گەڕانی سەرەکی تەنها لە ناو imgytb.blogspot.com دەمێنێتەوە',
       searchPlaceholder: 'گەڕان لەم ماڵپەڕە...',
       searchSubmit: 'گەڕان لە ماڵپەڕ',
+      searchButton: 'گەڕان',
       clearSearch: 'سڕینەوەی گەڕان',
+      recentSearches: 'گەڕانەکانی پێشوو',
+      clearRecent: 'سڕینەوە',
+      removeRecent: 'لابردنی گەڕان',
     },
     downloads: {
       title: 'داگرتنەکان',

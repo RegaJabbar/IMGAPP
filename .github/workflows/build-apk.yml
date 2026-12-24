@@ -67,7 +67,7 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk ../IMGW-0.1-beta-debug.apk
+          cp app/build/outputs/apk/debug/app-debug.apk ../IMGW-1.0.0-debug.apk
 
       - name: Build Release APK (unsigned or signed)
         working-directory: android
@@ -81,23 +81,23 @@ jobs:
           if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
             echo "$KEYSTORE_BASE64" | base64 --decode > release.keystore
             BUILD_TOOLS_DIR=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)
-            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk ../IMGW-0.1-beta-aligned.apk
+            "$BUILD_TOOLS_DIR/zipalign" -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk ../IMGW-1.0.0-aligned.apk
             "$BUILD_TOOLS_DIR/apksigner" sign \
               --ks release.keystore \
               --ks-pass env:KEYSTORE_PASSWORD \
               --key-alias "$KEY_ALIAS" \
               --key-pass env:KEY_PASSWORD \
-              --out ../IMGW-0.1-beta-release-signed.apk \
-              ../IMGW-0.1-beta-aligned.apk
-            rm -f release.keystore ../IMGW-0.1-beta-aligned.apk
+              --out ../IMGW-1.0.0-release-signed.apk \
+              ../IMGW-1.0.0-aligned.apk
+            rm -f release.keystore ../IMGW-1.0.0-aligned.apk
           else
-            cp app/build/outputs/apk/release/app-release-unsigned.apk ../IMGW-0.1-beta-release-unsigned.apk
+            cp app/build/outputs/apk/release/app-release-unsigned.apk ../IMGW-1.0.0-release-unsigned.apk
           fi
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: IMGW-0.1-beta-APK
-          path: IMGW-0.1-beta-*.apk
+          name: IMGW-1.0.0-APK
+          path: IMGW-1.0.0-*.apk
           if-no-files-found: error
           retention-days: 30

@@ -23,7 +23,7 @@ export default defineConfig(() => {
           id: '/',
           name: 'IMGW',
           short_name: 'IMGW',
-          description: 'IMGW 0.1 beta — In-app browser and download manager for iMobile Gaming.',
+          description: 'IMGW 1.0.0 — In-app browser and download manager for iMobile Gaming.',
           theme_color: '#0284c7',
           background_color: '#d1ecfd',
           display: 'standalone',

@@ -11600,6 +11600,21 @@ var CircleCheck = createLucideIcon("circle-check", [["circle", {
 * This source code is licensed under the ISC license.
 * See the LICENSE file in the root directory of this source tree.
 */
+var Clock = createLucideIcon("clock", [["path", {
+	d: "M12 6v6l4 2",
+	key: "mmk7yg"
+}], ["circle", {
+	cx: "12",
+	cy: "12",
+	r: "10",
+	key: "1mglay"
+}]]);
+/**
+* @license lucide-react v0.546.0 - ISC
+*
+* This source code is licensed under the ISC license.
+* See the LICENSE file in the root directory of this source tree.
+*/
 var Copy = createLucideIcon("copy", [["rect", {
 	width: "14",
 	height: "14",
@@ -12517,6 +12532,16 @@ function extractHomeSearchQuery(urlString) {
 		return "";
 	}
 	return "";
+}
+function addRecentSearch(history, query, maxItems = 6) {
+	const trimmed = query.trim();
+	if (!trimmed) return history.slice(0, maxItems);
+	const lower = trimmed.toLowerCase();
+	return [trimmed, ...history.filter((item) => item.trim().toLowerCase() !== lower)].slice(0, Math.max(1, maxItems));
+}
+function removeRecentSearch(history, query) {
+	const lower = query.trim().toLowerCase();
+	return history.filter((item) => item.trim().toLowerCase() !== lower);
 }
 function hasDownloadExtension(segment) {
 	const lower = segment.toLowerCase();
@@ -13758,6 +13783,18 @@ var DEFAULT_PREFERENCES = {
 	autoRetryFailed: true
 };
 // src/components/HomeBrowser.tsx
+var RECENT_SEARCHES_KEY = "imgw_recent_searches";
+function loadRecentSearches() {
+	try {
+		const raw = window.localStorage.getItem(RECENT_SEARCHES_KEY);
+		if (!raw) return [];
+		const parsed = JSON.parse(raw);
+		if (!Array.isArray(parsed)) return [];
+		return parsed.filter((item) => typeof item === "string" && item.trim().length > 0).slice(0, 6);
+	} catch {
+		return [];
+	}
+}
 function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPageContextChange }) {
 	const isOnline = useOnlineStatus();
 	const [navState, setNavState] = (0, import_react.useState)({
@@ -13766,17 +13803,39 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 	});
 	const [pageTitle, setPageTitle] = (0, import_react.useState)("iMobile Gaming");
 	const [searchQuery, setSearchQuery] = (0, import_react.useState)("");
+	const [isSearchFocused, setIsSearchFocused] = (0, import_react.useState)(false);
+	const [recentSearches, setRecentSearches] = (0, import_react.useState)(() => typeof window !== "undefined" ? loadRecentSearches() : []);
 	const [detectedLinks, setDetectedLinks] = (0, import_react.useState)([]);
 	const [isLoading, setIsLoading] = (0, import_react.useState)(true);
 	const [loadError, setLoadError] = (0, import_react.useState)(false);
 	const [restrictedNotice, setRestrictedNotice] = (0, import_react.useState)(false);
 	const [reloadNonce, setReloadNonce] = (0, import_react.useState)(0);
 	const iframeRef = (0, import_react.useRef)(null);
+	const searchInputRef = (0, import_react.useRef)(null);
+	const searchContainerRef = (0, import_react.useRef)(null);
 	const noticeTimerRef = (0, import_react.useRef)(null);
 	const currentUrl = navState.history[navState.index] || "https://imgytb.blogspot.com/";
 	(0, import_react.useEffect)(() => {
 		setSearchQuery(extractHomeSearchQuery(currentUrl));
 	}, [currentUrl]);
+	(0, import_react.useEffect)(() => {
+		try {
+			window.localStorage.setItem(RECENT_SEARCHES_KEY, JSON.stringify(recentSearches));
+		} catch {}
+	}, [recentSearches]);
+	(0, import_react.useEffect)(() => {
+		if (!isSearchFocused) return;
+		const handleOutsideClick = (event) => {
+			const target = event.target;
+			if (target && searchContainerRef.current && !searchContainerRef.current.contains(target)) setIsSearchFocused(false);
+		};
+		document.addEventListener("mousedown", handleOutsideClick);
+		document.addEventListener("touchstart", handleOutsideClick, { passive: true });
+		return () => {
+			document.removeEventListener("mousedown", handleOutsideClick);
+			document.removeEventListener("touchstart", handleOutsideClick);
+		};
+	}, [isSearchFocused]);
 	const proxiedSrc = (0, import_react.useMemo)(() => {
 		const separator = reloadNonce > 0 ? `&_r=${reloadNonce}` : "";
 		return `/api/browser/proxy?url=${encodeURIComponent(currentUrl)}${separator}`;
@@ -13887,43 +13946,66 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 		setIsLoading(true);
 		setReloadNonce((n) => n + 1);
 	};
+	const runSiteSearch = (rawQuery) => {
+		const trimmed = rawQuery.trim();
+		if (trimmed) setRecentSearches((prev) => addRecentSearch(prev, trimmed));
+		setSearchQuery(trimmed);
+		setIsSearchFocused(false);
+		searchInputRef.current?.blur();
+		const targetUrl = buildHomeSiteSearchUrl(trimmed);
+		if (targetUrl === currentUrl) handleReload();
+		else navigateTo(targetUrl);
+	};
 	const handleGoHome = () => {
 		setSearchQuery("");
+		setIsSearchFocused(false);
+		searchInputRef.current?.blur();
 		if (currentUrl === "https://imgytb.blogspot.com/") handleReload();
 		else navigateTo(BUILTIN_HOMEPAGE_URL);
 	};
 	const handleSearchSubmit = (event) => {
 		event.preventDefault();
-		const targetUrl = buildHomeSiteSearchUrl(searchQuery);
-		if (targetUrl === currentUrl) handleReload();
-		else navigateTo(targetUrl);
+		runSiteSearch(searchQuery);
 	};
 	const handleClearSearch = () => {
+		const activeQuery = extractHomeSearchQuery(currentUrl);
+		const shouldReturnHome = Boolean(activeQuery) && searchQuery.trim().toLowerCase() === activeQuery.toLowerCase();
 		setSearchQuery("");
-		if (extractHomeSearchQuery(currentUrl)) navigateTo(BUILTIN_HOMEPAGE_URL);
+		if (shouldReturnHome) {
+			setIsSearchFocused(false);
+			searchInputRef.current?.blur();
+			navigateTo(BUILTIN_HOMEPAGE_URL);
+		} else searchInputRef.current?.focus();
 	};
+	const handleRemoveRecent = (item) => {
+		setRecentSearches((prev) => removeRecentSearch(prev, item));
+	};
+	const handleClearAllRecent = () => {
+		setRecentSearches([]);
+	};
+	const showRecentDropdown = isSearchFocused && recentSearches.length > 0;
 	return /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("section", {
 		"aria-label": t.tabs.home,
 		className: `${isVisible ? "flex" : "hidden"} min-h-0 flex-1 w-full flex-col bg-white dark:bg-slate-950`,
 		children: [
 			/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("header", {
-				className: "sticky top-0 z-30 flex h-[56px] shrink-0 items-center gap-1 border-b border-slate-200 bg-white/95 px-1.5 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:gap-2 sm:px-4",
+				className: "sticky top-0 z-30 flex shrink-0 flex-wrap items-center gap-x-1.5 gap-y-2 border-b border-slate-200 bg-white/95 px-2.5 py-2 backdrop-blur-md dark:border-slate-800 dark:bg-slate-900/95 sm:h-[58px] sm:flex-nowrap sm:gap-2.5 sm:px-4 sm:py-0",
 				children: [
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex shrink-0 items-center gap-0.5 sm:gap-1",
+						className: "order-1 flex min-w-0 flex-1 items-center gap-1 sm:flex-none sm:shrink-0",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("img", {
 								src: "/assets/aistudio/v95hJh1T_400x400_965b72b6.jpg",
 								alt: "IMGW icon",
 								referrerPolicy: "no-referrer",
-								className: "h-7 w-7 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700 sm:h-8 sm:w-8"
+								className: "h-8 w-8 shrink-0 rounded-lg object-cover ring-1 ring-slate-200 dark:ring-slate-700"
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: handleBack,
 								disabled: !canGoBack,
 								"aria-label": t.browser.back,
-								className: "flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
+								className: "flex min-h-[40px] min-w-[40px] shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-w-[38px]",
 								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowLeft, { className: "h-4 w-4 rtl:rotate-180" })
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
@@ -13931,29 +14013,38 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 								onClick: handleForward,
 								disabled: !canGoForward,
 								"aria-label": t.browser.forward,
-								className: "hidden min-h-[40px] min-w-[36px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 sm:flex dark:text-slate-300 dark:hover:bg-slate-800",
+								className: "hidden min-h-[40px] min-w-[38px] shrink-0 items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 disabled:opacity-35 sm:flex dark:text-slate-300 dark:hover:bg-slate-800",
 								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(ArrowRight, { className: "h-4 w-4 rtl:rotate-180" })
+							}),
+							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								dir: "ltr",
+								className: "flex min-w-0 items-center gap-1 ps-0.5 sm:hidden",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Lock, { className: "h-3 w-3 shrink-0 text-emerald-600 dark:text-emerald-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "truncate text-xs font-semibold text-slate-700 dark:text-slate-200",
+									children: "imgytb.blogspot.com"
+								})]
 							})
 						]
 					}),
-					/* @__PURE__ */ (0, import_jsx_runtime.jsx)("form", {
+					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("form", {
+						ref: searchContainerRef,
 						onSubmit: handleSearchSubmit,
 						role: "search",
-						className: "mx-auto flex min-w-0 flex-1 items-center sm:max-w-xl",
-						children: /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-							className: "flex h-[38px] w-full min-w-0 items-center rounded-xl border border-slate-200 bg-slate-100/90 ps-1.5 pe-1 transition-colors focus-within:border-sky-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-800/90 dark:focus-within:border-sky-400 dark:focus-within:bg-slate-900",
+						className: "relative order-3 w-full basis-full sm:order-2 sm:mx-auto sm:w-auto sm:max-w-xl sm:flex-1 sm:basis-auto",
+						children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							className: "flex h-[46px] w-full min-w-0 items-center rounded-xl border border-slate-300/90 bg-slate-50 ps-2.5 pe-1.5 shadow-sm transition-all focus-within:border-sky-500 focus-within:bg-white focus-within:ring-2 focus-within:ring-sky-500/20 dark:border-slate-700 dark:bg-slate-800/95 dark:focus-within:border-sky-400 dark:focus-within:bg-slate-900 sm:h-[40px] sm:ps-2 sm:pe-1 sm:shadow-none",
 							children: [
-								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
-									type: "submit",
-									"aria-label": t.browser.searchSubmit,
-									title: t.browser.searchSubmit,
-									className: "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-500 transition-colors hover:bg-slate-200/70 hover:text-sky-600 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-sky-400",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, { className: "h-3.5 w-3.5" })
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Search, {
+									"aria-hidden": "true",
+									className: "h-4 w-4 shrink-0 text-slate-400 dark:text-slate-400"
 								}),
 								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("input", {
+									ref: searchInputRef,
 									type: "search",
+									inputMode: "search",
 									value: searchQuery,
 									onChange: (event) => setSearchQuery(event.target.value),
+									onFocus: () => setIsSearchFocused(true),
 									enterKeyHint: "search",
 									autoComplete: "off",
 									autoCorrect: "off",
@@ -13961,27 +14052,71 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 									placeholder: t.browser.searchPlaceholder,
 									"aria-label": t.browser.searchPlaceholder,
 									"data-testid": "home-site-search-input",
-									className: "min-w-0 flex-1 bg-transparent px-1.5 text-[13px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-400 [&::-webkit-search-cancel-button]:hidden"
+									className: "min-w-0 flex-1 bg-transparent px-2 text-[16px] font-medium text-slate-900 placeholder:text-slate-500 focus:outline-none dark:text-slate-100 dark:placeholder:text-slate-400 sm:text-[13px] [&::-webkit-search-cancel-button]:hidden"
 								}),
 								searchQuery && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 									type: "button",
 									onClick: handleClearSearch,
 									"aria-label": t.browser.clearSearch,
-									className: "flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100",
-									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-3.5 w-3.5" })
+									className: "flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-slate-400 transition-colors hover:bg-slate-200/70 hover:text-slate-700 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-100 sm:h-7 sm:w-7",
+									children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-4 w-4 sm:h-3.5 sm:w-3.5" })
+								}),
+								/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "submit",
+									"aria-label": t.browser.searchSubmit,
+									"data-testid": "home-site-search-submit",
+									className: "ms-1 flex h-[34px] shrink-0 items-center justify-center whitespace-nowrap rounded-lg bg-sky-600 px-3.5 text-[13px] font-semibold text-white transition-colors hover:bg-sky-700 active:bg-sky-800 dark:bg-sky-500 dark:text-slate-950 dark:hover:bg-sky-400 sm:h-[30px] sm:px-3 sm:text-xs",
+									children: t.browser.searchButton
 								})
 							]
-						})
+						}), showRecentDropdown && /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+							role: "region",
+							"aria-label": t.browser.recentSearches,
+							"data-testid": "home-recent-searches",
+							className: "absolute inset-x-0 top-[calc(100%+6px)] z-40 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xl dark:border-slate-700 dark:bg-slate-900",
+							children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
+								className: "flex items-center justify-between border-b border-slate-100 px-3 py-2 dark:border-slate-800",
+								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+									className: "text-[11px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-400",
+									children: t.browser.recentSearches
+								}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+									type: "button",
+									onClick: handleClearAllRecent,
+									className: "rounded-md px-2 py-1 text-xs font-semibold text-sky-600 transition-colors hover:bg-sky-50 dark:text-sky-400 dark:hover:bg-sky-950/60",
+									children: t.browser.clearRecent
+								})]
+							}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("ul", {
+								className: "divide-y divide-slate-100 dark:divide-slate-800",
+								children: recentSearches.map((item) => /* @__PURE__ */ (0, import_jsx_runtime.jsxs)("li", {
+									className: "flex items-center",
+									children: [/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
+										type: "button",
+										onClick: () => runSiteSearch(item),
+										className: "flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 px-3 text-start text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50 active:bg-slate-100 dark:text-slate-100 dark:hover:bg-slate-800",
+										children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(Clock, { className: "h-4 w-4 shrink-0 text-slate-400" }), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
+											className: "truncate",
+											children: item
+										})]
+									}), /* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
+										type: "button",
+										onClick: () => handleRemoveRecent(item),
+										"aria-label": `${t.browser.removeRecent}: ${item}`,
+										className: "flex min-h-[44px] min-w-[44px] shrink-0 items-center justify-center text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700 dark:hover:bg-slate-800 dark:hover:text-slate-200",
+										children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(X, { className: "h-4 w-4" })
+									})]
+								}, item))
+							})]
+						})]
 					}),
 					/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("div", {
-						className: "flex shrink-0 items-center gap-0.5",
+						className: "order-2 ms-auto flex shrink-0 items-center gap-0.5 sm:order-3 sm:ms-0",
 						children: [
 							/* @__PURE__ */ (0, import_jsx_runtime.jsxs)("button", {
 								type: "button",
 								onClick: () => onScanPageLinks(currentUrl, detectedLinks),
 								"aria-label": t.browser.scanPageFiles,
 								title: t.browser.scanPageFiles,
-								className: "relative flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
+								className: "relative flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-w-[38px]",
 								children: [/* @__PURE__ */ (0, import_jsx_runtime.jsx)(ScanSearch, { className: "h-4 w-4" }), detectedLinks.length > 0 && /* @__PURE__ */ (0, import_jsx_runtime.jsx)("span", {
 									className: "absolute top-1 end-0.5 flex h-4 min-w-[16px] items-center justify-center rounded-full bg-sky-600 px-1 text-[9px] font-bold text-white",
 									children: detectedLinks.length > 9 ? "9+" : detectedLinks.length
@@ -13991,14 +14126,14 @@ function HomeBrowser({ isVisible, t, onInterceptDownload, onScanPageLinks, onPag
 								type: "button",
 								onClick: handleReload,
 								"aria-label": t.browser.reload,
-								className: "flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
+								className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-w-[38px]",
 								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(RotateCw, { className: `h-4 w-4 ${isLoading ? "animate-spin text-sky-600 dark:text-sky-400" : ""}` })
 							}),
 							/* @__PURE__ */ (0, import_jsx_runtime.jsx)("button", {
 								type: "button",
 								onClick: handleGoHome,
 								"aria-label": t.browser.goHome,
-								className: "flex min-h-[38px] min-w-[34px] items-center justify-center rounded-lg text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-h-[40px] sm:min-w-[36px]",
+								className: "flex min-h-[40px] min-w-[40px] items-center justify-center rounded-xl text-slate-600 transition-colors hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800 sm:min-w-[38px]",
 								children: /* @__PURE__ */ (0, import_jsx_runtime.jsx)(House, { className: "h-4 w-4" })
 							})
 						]
@@ -15567,7 +15702,7 @@ function useDownloadManager(preferences) {
 var translations = {
 	en: {
 		appName: "IMGW",
-		versionLabel: "Version 0.1 beta",
+		versionLabel: "Version 1.0.0",
 		tabs: {
 			home: "Home",
 			downloads: "Downloads",
@@ -15590,7 +15725,11 @@ var translations = {
 			restrictedSiteNotice: "Home browsing stays inside imgytb.blogspot.com",
 			searchPlaceholder: "Search this site...",
 			searchSubmit: "Search site",
-			clearSearch: "Clear search"
+			searchButton: "Search",
+			clearSearch: "Clear search",
+			recentSearches: "Recent searches",
+			clearRecent: "Clear",
+			removeRecent: "Remove search"
 		},
 		downloads: {
 			title: "Downloads",
@@ -15742,7 +15881,7 @@ var translations = {
 	},
 	ku: {
 		appName: "IMGW",
-		versionLabel: "وەشانی 0.1 بێتا",
+		versionLabel: "وەشانی 1.0.0",
 		tabs: {
 			home: "سەرەکی",
 			downloads: "داگرتنەکان",
@@ -15765,7 +15904,11 @@ var translations = {
 			restrictedSiteNotice: "گەڕانی سەرەکی تەنها لە ناو imgytb.blogspot.com دەمێنێتەوە",
 			searchPlaceholder: "گەڕان لەم ماڵپەڕە...",
 			searchSubmit: "گەڕان لە ماڵپەڕ",
-			clearSearch: "سڕینەوەی گەڕان"
+			searchButton: "گەڕان",
+			clearSearch: "سڕینەوەی گەڕان",
+			recentSearches: "گەڕانەکانی پێشوو",
+			clearRecent: "سڕینەوە",
+			removeRecent: "لابردنی گەڕان"
 		},
 		downloads: {
 			title: "داگرتنەکان",

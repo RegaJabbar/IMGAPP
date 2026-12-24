@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  addRecentSearch,
   buildHomeSiteSearchUrl,
   calculateProgressPercent,
   extractFilenameFromUrl,
@@ -9,6 +10,7 @@ import {
   isAllowedHomeSiteUrl,
   isLikelyDownloadUrl,
   normalizeUserInputUrl,
+  removeRecentSearch,
   sanitizeFilename,
   validateExternalUrl,
 } from './urlRules';
@@ -147,4 +149,22 @@ test('buildHomeSiteSearchUrl and extractHomeSearchQuery stay locked to imgytb.bl
     extractHomeSearchQuery('https://google.com/search?q=GTA'),
     ''
   );
+});
+
+test('addRecentSearch and removeRecentSearch deduplicate, order, and cap history', () => {
+  let history: string[] = [];
+  history = addRecentSearch(history, '  GTA V  ');
+  history = addRecentSearch(history, 'PES 2018');
+  history = addRecentSearch(history, '   ');
+  history = addRecentSearch(history, 'gta v');
+  assert.deepEqual(history, ['gta v', 'PES 2018']);
+
+  for (const q of ['COD', 'FC 27', 'Prince', 'Mirage', 'Extra']) {
+    history = addRecentSearch(history, q, 5);
+  }
+  assert.equal(history.length, 5);
+  assert.equal(history[0], 'Extra');
+
+  history = removeRecentSearch(history, 'fc 27');
+  assert.equal(history.includes('FC 27'), false);
 });
